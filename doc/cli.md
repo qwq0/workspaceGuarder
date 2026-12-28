@@ -1,0 +1,190 @@
+# 命令行参考
+
+可执行名：`wguard`（`package.json` 的 `bin` 同时注册了 `workspaceguarder` 别名）。
+没装到 PATH 时等价写法是 `node ./src/cli/main.js …`。
+
+## 全局参数
+
+| 参数 | 说明 |
+| --- | --- |
+| `-h, --help` | 显示帮助；放在命令后面看该命令的帮助 |
+| `-V, --version` | 显示版本号 |
+| `-v, --verbose` | 日志级别调到 debug |
+| `--json` | 结果以 JSON 输出（错误也是 JSON，写到 stderr） |
+| `--client-only` | 纯客户端断言：必须有常驻服务在跑，否则直接报 `WG_SERVICE_UNAVAILABLE`（不自行处理） |
+| `--home <目录>` | 覆盖数据目录（默认 `~/.workspaceguarder`，也可用环境变量 `WG_HOME`） |
+
+全局参数写在命令前后都可以。
+
+## 命令在哪跑：常驻服务还是本进程
+
+CLI 本身不做业务，它把命令包成 `ServiceRequest` 交给 `service/serviceClient.invoke()`：
+
+| 情况 | 行为 |
+| --- | --- |
+| `wguard serve` 在跑 | 通过本地 IPC（`run/service.sock`，权限 0600）把请求发给常驻服务执行 |
+| 没人在听 | CLI 自己建上下文，进同一个 `kernel.dispatch()` 执行（自行处理，做完即退） |
+| 带 `--client-only` | 只允许第一种情况：连不上常驻服务立刻报 `WG_SERVICE_UNAVAILABLE`，不降级 |
+| 服务正忙 | 请求被回 `WG_SERVICE_BUSY`（同一时刻只处理一个请求，不排队） |
+
+两条路返回的结构相同（`exitCode` + `lines` / `data` / `error`），所以输出格式不会因为「有没有常驻服务」而变。
+
+需要用户在终端补信息的地方（比如多个候选里选一台）走**两阶段**：
+第一次返回错误码 `WG_AMBIGUOUS_PEER` 且带候选列表，CLI 提问后把选择放进参数再发一次。
+常驻服务里不碰终端。
+
+## 命令一览
+
+| 命令 | 作用 |
+| --- | --- |
+| `init` | 初始化数据目录、生成密钥与身份 |
+| `identity` | 显示本机指纹、公钥、当前短哈希 |
+| `discover` | 浏览局域网里的设备 |
+| `pair` | 与另一台设备配对 |
+| `peers` | 列出 / 删除已配对设备 |
+| `host` | 托管本机 Git 工作区（add / list / remove） |
+| `serve` | 运行常驻服务（别人能连上你、你也一直在线） |
+| `pull` | 从其它设备拉取 |
+| `push` | 推给其它设备 |
+| `status` | 一屏看本机状态 |
+
+## init
+
+```
+wguard init [--alias <别名>] [--port <端口>]
+```
+
+1. 建数据目录与默认 `config.json`；
+2. 生成 Ed25519 密钥对，写 `identity.json` 与 `private.key.pem`（0600）；
+3. 打印本机指纹，供配对时对方核对。
+
+已存在身份时不覆盖（抛 `WG_IDENTITY_EXISTS`），除非显式要求重建（后续加 `--force`）。
+
+## identity
+
+```
+wguard identity [show|hash]
+```
+
+- `show`（默认）：指纹、别名、deviceId、公钥、当前短哈希、有效期；
+- `hash`：只显示当前 8 位短哈希，配对时念给对方。
+
+## discover
+
+```
+wguard discover [--timeout <秒>]
+```
+
+输出一张表：别名 / 指纹 / 地址:端口 / 状态（`paired` 或 `new`）。
+`--timeout` 默认 5 秒。
+
+## pair
+
+```
+wguard pair [--device <指纹>] [--hash <短哈希>]
+```
+
+交互流程（两边都要跑）：
+
+1. 列出候选设备（未配对的），用序号选一台；
+2. 本机打印自己的当前短哈希（形如 `A1B2C3D4`，60 秒内有效）；
+3. 输入对方屏幕上显示的短哈希；
+4. 等待对端确认；双方都确认后完成配对，打印对端指纹与别名。
+
+`--device` 跳过候选列表，`--hash` 跳过短哈希输入（脚本化用途）。
+
+## peers
+
+```
+wguard peers [list|remove <指纹>]
+```
+
+## host
+
+```
+wguard host add <路径> [--name <仓库名>] [--description <说明>]
+wguard host list
+wguard host remove <仓库名>
+```
+
+`add` 会校验该目录确实是 Git 工作区；`remove` 只改名单，不动磁盘文件。
+
+## serve
+
+```
+wguard serve [--foreground] [--daemon]
+             [--ipv4|--no-ipv4] [--ipv6|--no-ipv6] [--allow-external]
+```
+
+常驻服务：mDNS 广播与应答、TLS 监听、处理已配对设备的请求（`repo.query` /
+`channel.open` / `sync.pullRequest`）。默认监听 IPv4 + IPv6 且只收局域网来源，
+`--ipv4`/`--ipv6`/`--allow-external` 只是本次运行的临时覆盖，不改 `config.json`。
+详见 [service.md](service.md)。
+
+## pull
+
+```
+wguard pull <仓库名> [--from <指纹>] [--branch <分支>]
+```
+
+行为：询问所有已配对且可达的设备 → 0 报错、1 直接用、多个弹列表让你选 → 对端开只读通道 → 本机 `git pull`。
+
+## push
+
+```
+wguard push <仓库名> [--to <指纹>] [--branch <分支>]
+```
+
+行为：同上筛选对端 → 本机开只读通道 → 请对方执行 `git pull`。详见 [push.md](push.md)。
+
+## status
+
+```
+wguard status
+```
+
+打印：数据目录、本机指纹、别名、已配对设备数、托管仓库数、mDNS 状态。
+
+常驻服务的实时状态只显示三样：**是否忙**、**正在请求哪个项目**、**最近一次请求**
+（`{ busy, currentRepo, lastRequest }`，见 [service.md](service.md)）。
+
+## 退出码
+
+| 退出码 | 含义 |
+| --- | --- |
+| `0` | 成功 |
+| `1` | 业务失败（`WgError`，stderr 会给出错误码） |
+| `2` | 用法错误（未知命令、参数不对） |
+| `3` | 功能尚未实现（骨架阶段所有命令都会走到这里） |
+
+约定：错误信息一律写 stderr，正常结果写 stdout；`--json` 时错误 JSON 形如
+`{"ok":false,"error":{"code":"WG_…","message":"…"}}`。
+
+## 典型会话
+
+```
+# 设备 A
+$ wguard init
+已生成本机身份：WG-7K2M4-QXA9R-3TFVE-8NZBD
+
+# 设备 A
+$ wguard host add ~/code/demo
+已托管 demo → /home/me/code/demo
+
+# 设备 B
+$ wguard discover
+别名        指纹                            地址              状态
+笔记本      WG-7K2M4-QXA9R-3TFVE-8NZBD      192.168.1.20:47811 new
+
+$ wguard pair
+? 选择设备：1) 笔记本 WG-7K2M4-…
+我的短哈希：A1B2C3D4（60 秒内有效）
+? 输入对方屏幕上的短哈希：9F8E7D6C
+… 配对完成
+
+# 设备 B
+$ wguard pull demo
+来自 笔记本(WG-7K2M4-…)：已更新 12 个文件
+```
+
+> 上面的输出是设计稿（骨架阶段命令都会提示未实现），最终文案以实现为准。
