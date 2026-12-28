@@ -18,77 +18,79 @@
 | `transport/tls.js`：Ed25519 自签证书 + mTLS 选项（用 `@peculiar/x509`） | 🟡 骨架（已实测方案可行） |
 | 服务层：identity / discovery / pairing / transport / repos / sync | 🟡 骨架（类型 + 文档 + 抛 NotImplemented） |
 | 文档 17 篇（含 service.md） | ✅ |
+| **v0.2：阶段 1~8 全部实现**（身份 / 发现 / TLS 会话 / 常驻服务与 IPC / 配对 / 托管 / 只读通道 / pull・push） | ✅ 已跑通端到端 |
+| 阶段 9（--daemon、systemd 模板、--peer 手动地址、测试与 CI） | ⬜ 待做 |
 
-## 下一阶段（按建议顺序）
+## 实现顺序（阶段 1~8 已完成，阶段 9 待做）
 
 ### 阶段 1：身份与配置能跑通
 
-- [ ] `IdentityService.ensure/load/create/describeSelf/sign`
-- [ ] `wguard init`、`wguard identity` 真实实现
-- [ ] `private.key.pem` 写入权限 0600，目录 0700
-- [ ] `wguard status`（读本地文件即可）
+- [x] `IdentityService.ensure/load/create/describeSelf/sign`
+- [x] `wguard init`、`wguard identity` 真实实现
+- [x] `private.key.pem` 写入权限 0600，目录 0700
+- [x] `wguard status`（读本地文件即可）
 
 ### 阶段 2：发现
 
-- [ ] `MdnsAdvertiser.start/stop`（bonjour-service 封装）
-- [ ] `MdnsBrowser.start/stop/toDeviceDescriptor`
-- [ ] `PeerRegistry.load/addPaired/removePaired/listPaired`
-- [ ] `PeerRegistry.markSeen/listReachable`（含可达 TTL）
-- [ ] `DiscoveryService.start/stop/listDevices/findDevice`
-- [ ] `wguard discover`
+- [x] `MdnsAdvertiser.start/stop`（bonjour-service 封装）
+- [x] `MdnsBrowser.start/stop/toDeviceDescriptor`
+- [x] `PeerRegistry.load/addPaired/removePaired/listPaired`
+- [x] `PeerRegistry.markSeen/listReachable`（含可达 TTL）
+- [x] `DiscoveryService.start/stop/listDevices/findDevice`
+- [x] `wguard discover`
 
 ### 阶段 3：TLS 传输
 
-- [ ] `transport/tls.js`：用 `@peculiar/x509` + 身份 Ed25519 密钥签自签证书（CN = 指纹）
-- [ ] `tls.createServer`（IPv4 / IPv6 各自可开）与 `tls.connect`
-- [ ] **强制 mTLS**：两边都验对方证书；证书公钥指纹 == `peers.json` 里的指纹才继续
-- [ ] 来源地址过滤：默认只收局域网（私有网段 + link-local + 回环），`allowExternal` 放行
-- [ ] `transport/session.js`：`connectSession` / `listenSessions` / `Session.handshake`
-- [ ] `Session.send/request/messages/close`（请求-应答用 id 配对）
-- [ ] 握手：指纹必须已配对 / 版本匹配 / challenge 验签
-- [ ] 回环自连测试（`127.0.0.1` 与 `::1`）
+- [x] `transport/tls.js`：用 `@peculiar/x509` + 身份 Ed25519 密钥签自签证书（CN = 指纹）
+- [x] `tls.createServer`（IPv4 / IPv6 各自可开）与 `tls.connect`
+- [x] **强制 mTLS**：两边都验对方证书；证书公钥指纹 == `peers.json` 里的指纹才继续
+- [x] 来源地址过滤：默认只收局域网（私有网段 + link-local + 回环），`allowExternal` 放行
+- [x] `transport/session.js`：`connectSession` / `listenSessions` / `Session.handshake`
+- [x] `Session.send/request/messages/close`（请求-应答用 id 配对）
+- [x] 握手：指纹必须已配对 / 版本匹配 / challenge 验签
+- [x] 回环自连测试（`127.0.0.1` 与 `::1`）
 
 ### 阶段 4：常驻服务与本地 IPC
 
-- [ ] `wguard serve`：前台启动、SIGINT/SIGTERM 优雅退出、`run/service.pid` 单实例
-- [ ] 常驻服务承载：mDNS 广播与浏览 + TLS 监听 + 入站会话 + 通道端点
-- [ ] `service/ipc.js`：Unix socket（Windows 回落 127.0.0.1 随机端口）+ JSON Lines，权限 0600
-- [ ] `service/serviceClient.tryInvokeOverIpc`：接上「有常驻服务就走 IPC」这条分支
-- [ ] 服务端把收到的 ServiceRequest 交给 `kernel.dispatch()`，返回 CommandResult
-- [ ] 「两个候选」等需要用户输入的环节：走两阶段（`WG_AMBIGUOUS_PEER` + `extra.candidates`）
-- [ ] 串行模型：处理中把 busy 置真，新请求回 `WG_SERVICE_BUSY`；完成后写 `lastRequest`
-- [ ] `ServiceHost.describe()` 的三样状态：`busy` / `currentRepo` / `lastRequest`
-- [ ] `--client-only` 断言：连不上常驻服务回 `WG_SERVICE_UNAVAILABLE`，不降级
-- [ ] `config.serviceEnabled` 开关；`wguard status` 从常驻服务取实时状态
+- [x] `wguard serve`：前台启动、SIGINT/SIGTERM 优雅退出、`run/service.pid` 单实例
+- [x] 常驻服务承载：mDNS 广播与浏览 + TLS 监听 + 入站会话 + 通道端点
+- [x] `service/ipc.js`：Unix socket（Windows 回落 127.0.0.1 随机端口）+ JSON Lines，权限 0600
+- [x] `service/serviceClient.tryInvokeOverIpc`：接上「有常驻服务就走 IPC」这条分支
+- [x] 服务端把收到的 ServiceRequest 交给 `kernel.dispatch()`，返回 CommandResult
+- [x] 「两个候选」等需要用户输入的环节：走两阶段（`WG_AMBIGUOUS_PEER` + `extra.candidates`）
+- [x] 串行模型：处理中把 busy 置真，新请求回 `WG_SERVICE_BUSY`；完成后写 `lastRequest`
+- [x] `ServiceHost.describe()` 的三样状态：`busy` / `currentRepo` / `lastRequest`
+- [x] `--client-only` 断言：连不上常驻服务回 `WG_SERVICE_UNAVAILABLE`，不降级
+- [x] `config.serviceEnabled` 开关；`wguard status` 从常驻服务取实时状态
 
 ### 阶段 5：配对
 
-- [ ] `PairingService.listCandidates/begin/accept`
-- [ ] `submitLocalShortHash` / `acceptPublicKey`（指纹 + 短哈希 + 公钥格式三重校验）
-- [ ] `complete`（挑战验签 → 写 peers.json）
-- [ ] `abort` 清理状态
-- [ ] `wguard pair` 交互、`wguard peers`
+- [x] `PairingService.listCandidates/begin/accept`
+- [x] `submitLocalShortHash` / `acceptPublicKey`（指纹 + 短哈希 + 公钥格式三重校验）
+- [x] `complete`（挑战验签 → 写 peers.json）
+- [x] `abort` 清理状态
+- [x] `wguard pair` 交互、`wguard peers`
 
 ### 阶段 6：托管与 git
 
-- [ ] `WorkspaceRegistry.load/add/remove/findByName/list/names`
-- [ ] `gitRunner`：`runGit`、`isGitWorkTree`、`readRepoSummary`
-- [ ] `pullFromChannel`（`git pull --ff-only`）
-- [ ] `wguard host add|list|remove`
+- [x] `WorkspaceRegistry.load/add/remove/findByName/list/names`
+- [x] `gitRunner`：`runGit`、`isGitWorkTree`、`readRepoSummary`
+- [x] `pullFromChannel`（`git pull --ff-only`）
+- [x] `wguard host add|list|remove`
 
 ### 阶段 7：只读通道
 
-- [ ] `ChannelService.openReadOnlyChannel`：回环 HTTP 端点 + 一次性 token
-- [ ] 校验：token / 指纹 / 仓库名 / 过期时间
-- [ ] 只实现 `upload-pack`，其它路径 403
-- [ ] 过期清理与 `revoke`
+- [x] `ChannelService.openReadOnlyChannel`：回环 HTTP 端点 + 一次性 token
+- [x] 校验：token / 指纹 / 仓库名 / 过期时间
+- [x] 只实现 `upload-pack`，其它路径 403
+- [x] 过期清理与 `revoke`
 
 ### 阶段 8：pull / push
 
-- [ ] `PullService.queryCandidates/pullFromCandidate/pull`
-- [ ] `PushService.queryCandidates/pushToCandidate/push`
-- [ ] 顺序询问（逐个设备，不并发）+ 单个失败不影响整体
-- [ ] CLI 的候选列表选择（`prompt.chooseOne`）接进 `choose` 回调
+- [x] `PullService.queryCandidates/pullFromCandidate/pull`
+- [x] `PushService.queryCandidates/pushToCandidate/push`
+- [x] 顺序询问（逐个设备，不并发）+ 单个失败不影响整体
+- [x] CLI 的候选列表选择（`prompt.chooseOne`）接进 `choose` 回调
 
 ### 阶段 9：打磨
 

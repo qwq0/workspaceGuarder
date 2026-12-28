@@ -3,7 +3,8 @@
  * `wguard push` —— 把本机仓库的提交推给某台设备。
  */
 
-import { NotImplementedError } from "../../core/errors.js";
+import { parseCommandArgs } from "../args.js";
+import { ErrorCode, WgError } from "../../core/errors.js";
 
 /** @type {import("./index.js").CliCommand} */
 export const pushCommand =
@@ -34,9 +35,70 @@ export const pushCommand =
      */
     async run(context, args, global)
     {
-        void context;
-        void args;
-        void global;
-        throw new NotImplementedError("cli.push");
+        const parsed = parseCommandArgs(args, { values: ["to", "branch"] });
+        const repoName = parsed.positionals[0];
+
+        if (repoName === undefined)
+        {
+            throw new WgError(ErrorCode.USAGE, "用法：wguard push <仓库名> [--to <指纹>] [--branch <分支>]");
+        }
+
+        /** @type {Record<string, unknown>} */
+        const answers = global.answers ?? {};
+        const peerFingerprint = parsed.values.to
+            ?? (typeof answers.peer === "string" ? answers.peer : undefined);
+
+        try
+        {
+            const report = await context.push.push(
+                {
+                    repoName,
+                    peerFingerprint,
+                    branch: parsed.values.branch
+                }
+            );
+
+            const lines =
+            [
+                report.updated
+                    ? `已让 ${report.peerFingerprint} 拉取 ${repoName}：对方有更新`
+                    : `已让 ${report.peerFingerprint} 拉取 ${repoName}：对方已是最新`
+            ];
+            return { exitCode: 0, lines, data: report };
+        }
+        catch (error)
+        {
+            if (error instanceof WgError && error.code === ErrorCode.AMBIGUOUS_PEER)
+            {
+                return ambiguousResult(repoName, error);
+            }
+            throw error;
+        }
     }
 };
+
+/**
+ * 多台设备都有同名仓库时，把候选交回给 CLI 去问用户。
+ *
+ * @param {string} repoName 仓库名
+ * @param {WgError} error 带 extra.candidates 的错误
+ * @returns {import("../../types.js").CommandResult} 带 needs 的结果
+ */
+function ambiguousResult(repoName, error)
+{
+    const raw = /** @type {any} */ (error.extra.candidates);
+    /** @type {import("../../types.js").SyncCandidate[]} */
+    const candidates = Array.isArray(raw) ? raw : [];
+
+    return {
+        exitCode: 0,
+        lines: candidates.map((item) => `${item.alias}  ${item.fingerprint}  ${item.host}:${item.port}`),
+        needs:
+        {
+            id: "peer",
+            kind: "choose",
+            message: `有 ${candidates.length} 台设备都托管了 ${repoName}，选择一台：`,
+            options: candidates.map((item) => item.fingerprint)
+        }
+    };
+}

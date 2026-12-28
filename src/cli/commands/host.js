@@ -3,7 +3,9 @@
  * `wguard host` —— 管理本机托管的 Git 工作区。
  */
 
-import { NotImplementedError } from "../../core/errors.js";
+import { parseCommandArgs } from "../args.js";
+import { renderTable } from "../format.js";
+import { ErrorCode, WgError } from "../../core/errors.js";
 
 /** @type {import("./index.js").CliCommand} */
 export const hostCommand =
@@ -35,9 +37,72 @@ export const hostCommand =
      */
     async run(context, args, global)
     {
-        void context;
-        void args;
         void global;
-        throw new NotImplementedError("cli.host");
+        const parsed = parseCommandArgs(args, { values: ["name", "description"] });
+        const subcommand = parsed.positionals[0] ?? "list";
+
+        await context.repos.load();
+
+        if (subcommand === "add")
+        {
+            const target = parsed.positionals[1];
+            if (target === undefined)
+            {
+                throw new WgError(ErrorCode.USAGE, "用法：wguard host add <路径> [--name <仓库名>]");
+            }
+            const workspace = await context.repos.add(
+                target,
+                {
+                    repoName: parsed.values.name,
+                    description: parsed.values.description
+                }
+            );
+            const origin = workspace.remoteUrl === undefined ? "" : `（origin: ${workspace.remoteUrl}）`;
+            return {
+                exitCode: 0,
+                lines: [`已托管 ${workspace.repoName} → ${workspace.path}${origin}`],
+                data: workspace
+            };
+        }
+
+        if (subcommand === "list")
+        {
+            const workspaces = await context.repos.list();
+            if (workspaces.length === 0)
+            {
+                return { exitCode: 0, lines: ["还没有托管任何仓库（wguard host add <路径>）"], data: [] };
+            }
+            const rows = workspaces.map((workspace) =>
+            {
+                return [
+                    workspace.repoName,
+                    workspace.path,
+                    workspace.remoteUrl ?? "-",
+                    workspace.addedAt
+                ];
+            });
+            return {
+                exitCode: 0,
+                lines: [renderTable(["仓库名", "路径", "origin", "加入时间"], rows)],
+                data: workspaces
+            };
+        }
+
+        if (subcommand === "remove")
+        {
+            const repoName = parsed.positionals[1];
+            if (repoName === undefined)
+            {
+                throw new WgError(ErrorCode.USAGE, "用法：wguard host remove <仓库名>");
+            }
+            await context.repos.remove(repoName);
+            return {
+                exitCode: 0,
+                lines: [`已取消托管：${repoName}（磁盘上的文件没有动）`],
+                data: { removed: repoName }
+            };
+        }
+
+        throw new WgError(ErrorCode.USAGE, `host 的子命令只有 add / list / remove，收到：${subcommand}`);
     }
 };

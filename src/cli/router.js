@@ -19,6 +19,7 @@
 import process from "node:process";
 import { commands } from "./commands/index.js";
 import { renderCommandHelp, renderGlobalHelp, renderVersion } from "./help.js";
+import { askConfirm, askLine, chooseOne, closePrompts } from "./prompt.js";
 import { invoke } from "../service/serviceClient.js";
 
 /**
@@ -38,6 +39,7 @@ import { invoke } from "../service/serviceClient.js";
  * @property {boolean} clientOnly 纯客户端模式：断言必须有常驻服务（不自行处理）
  * @property {string | undefined} home 覆盖数据目录
  * @property {string[]} rest 剩下的位置参数（命令名 + 命令参数）
+ * @property {Record<string, unknown>} [answers] 两阶段交互里已经拿到的答案
  */
 
 /** CLI 退出码约定。 */
@@ -87,34 +89,95 @@ export async function runCli(argv)
         return ExitCode.OK;
     }
 
-    /** @type {ServiceRequest} */
-    const request =
+    /** @type {Record<string, unknown>} */
+    const answers = {};
+
+    for (let round = 0; round < 12; round += 1)
     {
-        command: commandName,
-        args: commandArgs,
-        options:
+        /** @type {ServiceRequest} */
+        const request =
         {
-            help: false,
-            version: false,
-            verbose: options.verbose,
-            json: options.json,
-            clientOnly: options.clientOnly,
-            home: options.home,
-            rest: []
-        }
-    };
+            command: commandName,
+            args: commandArgs,
+            options:
+            {
+                help: false,
+                version: false,
+                verbose: options.verbose,
+                json: options.json,
+                clientOnly: options.clientOnly,
+                home: options.home,
+                rest: []
+            },
+            answers: { ...answers }
+        };
 
-    const result = await invoke(
-        request,
+        const result = await invoke(
+            request,
+            {
+                homeDir: options.home,
+                logLevel: options.verbose ? "debug" : undefined,
+                clientOnly: options.clientOnly
+            }
+        );
+
+        if (result.needs === undefined)
         {
-            homeDir: options.home,
-            logLevel: options.verbose ? "debug" : undefined,
-            clientOnly: options.clientOnly
+            renderResult(result, options.json);
+            closePrompts();
+            return result.exitCode;
         }
+
+        // 先把已经产生的文本（例如「你的短哈希：…」）打出来，再向用户提问
+        for (const line of result.lines ?? [])
+        {
+            process.stdout.write(`${line}\n`);
+        }
+
+        if (options.json)
+        {
+            renderResult(
+                {
+                    exitCode: ExitCode.USAGE,
+                    error: { code: "WG_USAGE", message: "带 --json 时不能交互，请用参数直接给出答案" }
+                },
+                true
+            );
+            closePrompts();
+            return ExitCode.USAGE;
+        }
+
+        answers[result.needs.id] = await askNeeds(result.needs);
+    }
+
+    closePrompts();
+    renderResult(
+        {
+            exitCode: ExitCode.FAILURE,
+            error: { code: "WG_USAGE", message: "交互轮次过多，已中止" }
+        },
+        false
     );
+    return ExitCode.FAILURE;
+}
 
-    renderResult(result, options.json);
-    return result.exitCode;
+/**
+ * 根据命令返回的 needs 向用户提问。
+ *
+ * @param {import("../types.js").CommandNeeds} needs 问题描述
+ * @returns {Promise<string | boolean | number>} 答案
+ */
+async function askNeeds(needs)
+{
+    if (needs.kind === "confirm")
+    {
+        return await askConfirm(needs.message);
+    }
+    if (needs.kind === "choose")
+    {
+        return await chooseOne(needs.message, needs.options ?? []);
+    }
+    return await askLine(`${needs.message} `);
 }
 
 /**

@@ -43,31 +43,31 @@
 | `src/identity/keys.js` | Ed25519 密钥生成、PEM 导入导出、签名校验 | 已实现 |
 | `src/identity/fingerprint.js` | 指纹计算、格式化、归一化、合法性判断 | 已实现 |
 | `src/identity/shortHash.js` | 带时间片的公钥短哈希与校验 | 已实现 |
-| `src/identity/identityService.js` | 本机身份的生成/载入/查询/签名 | 骨架 |
-| `src/discovery/mdns.js` | mDNS 广播器与浏览器（bonjour-service 封装） | 骨架 |
-| `src/discovery/peerRegistry.js` | 已配对（持久化）+ 已发现（内存）两张表 | 骨架 |
-| `src/discovery/discoveryService.js` | 组合广播、浏览与注册表，对外提供设备查询 | 骨架 |
+| `src/identity/identityService.js` | 本机身份的生成/载入/查询/签名 | 已实现 |
+| `src/discovery/mdns.js` | mDNS 广播器与浏览器（bonjour-service 封装） | 已实现 |
+| `src/discovery/peerRegistry.js` | 已配对（持久化）+ 已发现（内存）两张表 | 已实现 |
+| `src/discovery/discoveryService.js` | 组合广播、浏览与注册表，对外提供设备查询 | 已实现 |
 | `src/protocol/messages.js` | 消息类型常量、信封构造与校验 | 已实现 |
 | `src/protocol/framing.js` | JSON Lines 分帧的编码与异步读取 | 已实现 |
-| `src/transport/session.js` | 会话：HELLO 握手、请求/应答、消息迭代 | 骨架 |
-| `src/transport/channelService.js` | 只读通道的签发表、吊销、校验 | 骨架 |
-| `src/transport/tls.js` | 设备自签证书（Ed25519）、mTLS 选项、对端证书指纹校验 | 骨架 |
-| `src/pairing/pairingService.js` | 配对状态机（候选、校验、落盘） | 骨架 |
-| `src/repos/workspaceRegistry.js` | 托管列表的增删查（`workspaces.json`） | 骨架 |
-| `src/repos/gitRunner.js` | 代执行 git 命令，统一结果与错误 | 骨架 |
+| `src/transport/session.js` | 会话：HELLO 握手、请求/应答、消息迭代 | 已实现 |
+| `src/transport/channelService.js` | 只读通道：Git HTTP（只 upload-pack）、令牌、吊销 | 已实现 |
+| `src/transport/tls.js` | 设备自签证书（Ed25519）、mTLS 选项、对端证书指纹校验 | 已实现 |
+| `src/pairing/pairingService.js` | 配对状态机（候选、校验、落盘） | 已实现 |
+| `src/repos/workspaceRegistry.js` | 托管列表的增删查（`workspaces.json`） | 已实现 |
+| `src/repos/gitRunner.js` | 代执行 git 命令，统一结果与错误 | 已实现 |
 | `src/sync/peerSelector.js` | 候选分类与选择规则（纯函数，已实现） | 已实现 |
-| `src/sync/pullService.js` | pull 流程编排 | 骨架 |
-| `src/sync/pushService.js` | push 流程编排 | 骨架 |
+| `src/sync/pullService.js` | pull 流程编排 | 已实现 |
+| `src/sync/pushService.js` | push 流程编排 | 已实现 |
 | `src/service/kernel.js` | **统一入口**：`dispatch(context, request)`，两条运行方式共用 | 已实现 |
-| `src/service/serviceClient.js` | CLI 侧 `invoke()`：有常驻服务走 IPC，没有就本地 dispatch | 已实现（IPC 分支待接） |
-| `src/service/ipc.js` | 本地 IPC：Unix socket（Windows 回环端口）+ JSON Lines | 骨架 |
-| `src/service/serviceHost.js` | 常驻服务主体：mDNS + TLS 监听 + 入站会话 + IPC | 骨架 |
+| `src/service/serviceClient.js` | CLI 侧 `invoke()`：有常驻服务走 IPC，没有就本地 dispatch | 已实现 |
+| `src/service/ipc.js` | 本地 IPC：Unix socket（Windows 回环端口）+ JSON Lines | 已实现 |
+| `src/service/serviceHost.js` | 常驻服务主体：mDNS + TLS 监听 + 入站会话 + IPC | 已实现 |
 | `src/cli/main.js` | 进程入口，把 argv 交给 router | 已实现 |
 | `src/cli/router.js` | 全局参数解析 → ServiceRequest → 调用 invoke → 渲染 CommandResult | 已实现 |
 | `src/cli/help.js` | 帮助文本渲染（读命令元数据） | 已实现 |
 | `src/cli/prompt.js` | readline 交互：提问/确认/单选 | 已实现 |
 | `src/cli/format.js` | 表格与键值列表渲染 | 已实现 |
-| `src/cli/commands/*.js` | 10 个命令（含 `serve`）的元数据与入口 | 骨架 |
+| `src/cli/commands/*.js` | 10 个命令（含 `serve`）的元数据与入口 | 已实现 |
 
 > 「已实现」指的是基础设施与纯函数；「骨架」指的是接口、类型、文档齐备但方法体抛
 > `NotImplementedError`。清单与阶段划分见 [roadmap.md](roadmap.md)。

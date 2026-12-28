@@ -2,40 +2,59 @@
 /**
  * 配对服务。
  *
- * 配对流程（详见 doc/pairing.md）：
+ * 流程（详见 doc/pairing.md）：
  *
- *   1. 双方都在局域网中看到对方（mDNS），各自在候选列表里"选对方的指纹"；
- *   2. 双方各自把"对方的公钥短哈希"输入本机（对方屏幕上显示的 8 位十六进制，
- *      带 60 秒时间片，校验规则见 identity/shortHash.js）；
- *   3. 校验通过后，双方通过 PAIR_PUBLIC_KEY 消息互换完整公钥，
- *      并用指纹（= 公钥哈希）再次核对，确认与自己选择的一致；
- *   4. 双方各发一段随机挑战并互相签名验证，证明持有对应私钥；
- *   5. 全部通过 → 写入 peers.json，配对完成；任一步失败 → PAIR_REJECT 并清理状态。
+ *   A（发起方）                                    B（应答方，常驻服务里）
+ *   ─ 选 B 的指纹                                  ─ 收到 pair.begin → 记 pending → 回 pair.challenge
+ *   ─ 输入 B 的短哈希（本地校验）                    ─ 等 B 的用户确认
+ *   ─ 发 pair.challenge / pair.publicKey / pair.confirm
+ *   ─ 等 B 的 pair.publicKey / pair.confirm        ─ 用户确认 + 输入 A 的短哈希
+ *   ─ 校验 → 写 peers.json                          ─ 校验 → 回 pair.publicKey / pair.confirm → 写 peers.json
  *
- * 关键点：任何一步失败都不会留下"半配对"设备；配对状态只存在内存，成功后一次性落盘。
- *
- * 状态：骨架。
+ * 关键点：短哈希的校验对象是"TLS 证书里的公钥"（证书 = 身份），
+ * 公钥指纹必须等于用户选中的那个指纹；签名必须是针对本次随机 nonce 的。
  */
 
-import { NotImplementedError } from "../core/errors.js";
+import crypto from "node:crypto";
+import { ErrorCode, WgError } from "../core/errors.js";
+import { computeFingerprint, isValidFingerprint } from "../identity/fingerprint.js";
+import { verifyShortHash } from "../identity/shortHash.js";
+import { signMessage, verifyMessage } from "../identity/keys.js";
+import { MessageType } from "../protocol/messages.js";
+import { createDeviceCertificate } from "../transport/tls.js";
+import { connectSession } from "../transport/session.js";
 
 /**
  * @typedef {import("../types.js").AppContext} AppContext
  * @typedef {import("../types.js").DeviceDescriptor} DeviceDescriptor
  * @typedef {import("../types.js").Fingerprint} Fingerprint
  * @typedef {import("../types.js").PairedDevice} PairedDevice
+ * @typedef {import("../transport/session.js").Session} Session
+ * @typedef {import("../transport/session.js").SelfMaterial} SelfMaterial
+ * @typedef {import("../transport/tls.js").DeviceCertificate} DeviceCertificate
  */
 
 /**
- * 配对过程中的会话状态。
+ * 入站（别人请求和我配对）的待确认记录。
  *
- * @typedef {Object} PairingState
- * @property {Fingerprint} peerFingerprint 对方指纹
- * @property {"awaiting-local-hash" | "awaiting-remote-hash" | "awaiting-key" | "awaiting-proof" | "done"} phase 当前阶段
- * @property {string | null} localShortHashInput 本机输入的对方短哈希
- * @property {string | null} remoteShortHashInput 对方发来的本机短哈希
- * @property {string | null} peerPublicKey 收到的对方公钥
- * @property {number} startedAt 开始时间戳（毫秒）
+ * @typedef {Object} PendingPairing
+ * @property {Fingerprint} fingerprint 对方指纹
+ * @property {string} alias 对方别名
+ * @property {Session} session 对方那条已经握手的会话（由配对流程接管）
+ * @property {string} ownNonce 我方发出的随机数
+ * @property {string} peerPublicKeyPem 对方证书里的公钥
+ * @property {number} receivedAt 收到请求的时间
+ */
+
+/**
+ * 出站（我发起配对）的进行中记录。
+ *
+ * @typedef {Object} ActivePairing
+ * @property {Fingerprint} fingerprint 对方指纹
+ * @property {DeviceDescriptor} device 对方设备
+ * @property {Session} session 会话
+ * @property {string} peerNonce 对方给的随机数
+ * @property {string} ownNonce 我方发出的随机数
  */
 
 /**
@@ -60,8 +79,46 @@ export class PairingService
         this.discovery = deps.discovery;
         /** @type {AppContext["registry"]} */
         this.registry = deps.registry;
-        /** @type {Map<Fingerprint, PairingState>} */
-        this.sessions = new Map();
+
+        /** @type {Map<Fingerprint, PendingPairing>} */
+        this.pending = new Map();
+        /** @type {Map<Fingerprint, ActivePairing>} */
+        this.active = new Map();
+
+        /** @type {{ self: SelfMaterial, certificate: DeviceCertificate } | null} */
+        this.transport = null;
+    }
+
+    /**
+     * 准备传输层需要的 self 与证书（懒加载一次，之后复用）。
+     *
+     * @returns {Promise<{ self: SelfMaterial, certificate: DeviceCertificate }>} 传输材料
+     */
+    async createTransport()
+    {
+        if (this.transport === null)
+        {
+            const material = await this.identity.material();
+            /** @type {SelfMaterial} */
+            const self =
+            {
+                fingerprint: material.fingerprint,
+                publicKeyPem: material.publicKeyPem,
+                privateKeyPem: material.privateKeyPem,
+                deviceId: material.deviceId,
+                alias: material.alias,
+                protocolVersion: this.config.protocolVersion
+            };
+            const certificate = await createDeviceCertificate(
+                {
+                    fingerprint: material.fingerprint,
+                    privateKeyPem: material.privateKeyPem,
+                    publicKeyPem: material.publicKeyPem
+                }
+            );
+            this.transport = { self, certificate };
+        }
+        return this.transport;
     }
 
     /**
@@ -71,103 +128,445 @@ export class PairingService
      */
     async listCandidates()
     {
-        throw new NotImplementedError("pairing.listCandidates");
+        const identity = await this.identity.load();
+        const selfFingerprint = identity === null ? "" : identity.fingerprint;
+        const devices = await this.discovery.listDevices();
+        return devices.filter((device) => device.fingerprint !== selfFingerprint
+            && this.registry.findPaired(device.fingerprint) === null);
     }
 
     /**
-     * 向指定指纹的设备发起配对请求。
+     * 列出等待本机确认的配对请求。
+     *
+     * @returns {Promise<Array<{ fingerprint: Fingerprint, alias: string, receivedAt: number }>>} 待确认列表
+     */
+    async listPending()
+    {
+        return [...this.pending.values()].map((pending) =>
+        {
+            return { fingerprint: pending.fingerprint, alias: pending.alias, receivedAt: pending.receivedAt };
+        });
+    }
+
+    /**
+     * 向指定指纹的设备发起配对：连上它、发 pair.begin、拿到它的 challenge。
      *
      * @param {Fingerprint} fingerprint 对方指纹（用户从候选列表中选定）
-     * @returns {Promise<PairingState>} 本次配对的状态
+     * @returns {Promise<{ fingerprint: Fingerprint, alias: string }>} 对端信息（接着要输入对方短哈希）
+     * @throws {WgError} 设备不在局域网 / 已配对 / 连不上
      */
     async begin(fingerprint)
     {
-        void fingerprint;
-        throw new NotImplementedError("pairing.begin");
+        if (!isValidFingerprint(fingerprint))
+        {
+            throw new WgError(ErrorCode.FINGERPRINT_INVALID, `指纹格式不合法：${fingerprint}`);
+        }
+        if (this.registry.findPaired(fingerprint) !== null)
+        {
+            throw new WgError(ErrorCode.PAIRING_ALREADY_PAIRED, "这台设备已经配对过了");
+        }
+        if (this.active.has(fingerprint))
+        {
+            throw new WgError(ErrorCode.PAIRING_ALREADY_PAIRED, "已经有一个进行中的配对");
+        }
+
+        const device = await this.discovery.findDevice(fingerprint);
+        if (device === null)
+        {
+            throw new WgError(ErrorCode.PEER_UNREACHABLE, "没有在局域网里看到这台设备（先 wguard discover 看看）");
+        }
+
+        const { self, certificate } = await this.createTransport();
+        const session = await connectSession(
+            { host: device.host, port: device.port },
+            { self, certificate, expectedFingerprint: fingerprint, logger: this.logger }
+        );
+
+        try
+        {
+            await session.send(MessageType.PAIR_BEGIN, { fingerprint: self.fingerprint, alias: self.alias });
+            const reply = await session.next(30_000);
+            if (reply.type === MessageType.PAIR_REJECT || reply.type === MessageType.ERROR)
+            {
+                throw new WgError(ErrorCode.PAIRING_DECLINED, "对端拒绝或暂不能配对");
+            }
+            if (reply.type !== MessageType.PAIR_CHALLENGE)
+            {
+                throw new WgError(ErrorCode.PROTOCOL_ERROR, `配对期望 pair.challenge，收到 ${reply.type}`);
+            }
+            const peerNonce = typeof reply.payload.nonce === "string" ? reply.payload.nonce : "";
+            if (peerNonce.length === 0)
+            {
+                throw new WgError(ErrorCode.PROTOCOL_ERROR, "pair.challenge 缺少 nonce");
+            }
+
+            this.active.set(
+                fingerprint,
+                {
+                    fingerprint,
+                    device,
+                    session,
+                    peerNonce,
+                    ownNonce: crypto.randomBytes(16).toString("hex")
+                }
+            );
+            return { fingerprint: device.fingerprint, alias: device.alias };
+        }
+        catch (error)
+        {
+            await session.close();
+            throw error;
+        }
     }
 
     /**
-     * 处理对方发来的 PAIR_BEGIN 请求：登记状态并等待本机用户确认。
-     *
-     * @param {DeviceDescriptor} peer 对方设备
-     * @returns {Promise<PairingState>} 本次配对的状态
-     */
-    async accept(peer)
-    {
-        void peer;
-        throw new NotImplementedError("pairing.accept");
-    }
-
-    /**
-     * 提交用户从对方屏幕上看到的短哈希，与对方公钥比对。
-     *
-     * 对方公钥此时尚未交换，校验推迟到 PAIR_PUBLIC_KEY 到达时进行，
-     * 因此这里只记录输入并进入下一阶段。
+     * 发起方提交"用户输入的对方短哈希"：校验 → 发自己的 challenge / 公钥 / 签名 → 等对方回同两样 → 完成。
      *
      * @param {Fingerprint} fingerprint 对方指纹
-     * @param {string} shortHash 用户输入的短哈希
-     * @returns {Promise<PairingState>} 更新后的状态
+     * @param {string} shortHash 用户输入的 8 位短哈希
+     * @returns {Promise<PairedDevice>} 配对完成后的记录
      */
     async submitLocalShortHash(fingerprint, shortHash)
     {
-        void fingerprint;
-        void shortHash;
-        throw new NotImplementedError("pairing.submitLocalShortHash");
+        const active = this.active.get(fingerprint);
+        if (active === undefined)
+        {
+            throw new WgError(ErrorCode.USAGE, "没有进行中的配对；先用 wguard pair 发起");
+        }
+
+        const { self } = await this.createTransport();
+
+        // 对方公钥来自 TLS 证书（证书 = 身份），先核短哈希
+        const check = verifyShortHash(active.session.peerPublicKeyPem, shortHash, Date.now());
+        if (!check.ok)
+        {
+            await this.abort(fingerprint, check.kind === "expired" ? "short-hash-expired" : "short-hash-mismatch");
+            throw new WgError(
+                check.kind === "expired" ? ErrorCode.SHORT_HASH_EXPIRED : ErrorCode.SHORT_HASH_MISMATCH,
+                check.kind === "expired" ? "对方短哈希已过期，请让对方重新报一次" : "短哈希对不上，请核对对方屏幕上的值"
+            );
+        }
+
+        try
+        {
+            await active.session.send(MessageType.PAIR_CHALLENGE, { nonce: active.ownNonce });
+            await active.session.send(MessageType.PAIR_PUBLIC_KEY, { publicKey: self.publicKeyPem });
+            await active.session.send(
+                MessageType.PAIR_CONFIRM,
+                { signature: signMessage(self.privateKeyPem, active.peerNonce).toString("base64") }
+            );
+
+            /** @type {string | null} */
+            let peerPublicKeyPem = null;
+            /** @type {string | null} */
+            let peerSignature = null;
+            const deadline = Date.now() + 120_000;
+
+            while (peerPublicKeyPem === null || peerSignature === null)
+            {
+                const remaining = deadline - Date.now();
+                if (remaining <= 0)
+                {
+                    throw new WgError(ErrorCode.PAIRING_TIMEOUT, "等对方确认超时（对方可能还没点确认）");
+                }
+                const message = await active.session.next(remaining);
+                if (message.type === MessageType.PAIR_REJECT)
+                {
+                    throw new WgError(ErrorCode.PAIRING_DECLINED, "对端拒绝了配对");
+                }
+                if (message.type === MessageType.PAIR_PUBLIC_KEY)
+                {
+                    peerPublicKeyPem = typeof message.payload.publicKey === "string" ? message.payload.publicKey : null;
+                }
+                if (message.type === MessageType.PAIR_CONFIRM)
+                {
+                    peerSignature = typeof message.payload.signature === "string" ? message.payload.signature : null;
+                }
+            }
+
+            const publicKeyOk = computeFingerprint(peerPublicKeyPem) === fingerprint;
+            const signatureOk = verifyMessage(
+                active.session.peerPublicKeyPem,
+                active.ownNonce,
+                Buffer.from(peerSignature, "base64")
+            );
+            if (!publicKeyOk || !signatureOk)
+            {
+                await this.abort(fingerprint, publicKeyOk ? "bad-signature" : "fingerprint-mismatch");
+                throw new WgError(ErrorCode.PAIRING_VERIFY_FAILED, "对端公钥或签名校验失败");
+            }
+
+            const record = await this.finishPairing(fingerprint, active.device.alias);
+            await active.session.close();
+            this.active.delete(fingerprint);
+            return record;
+        }
+        catch (error)
+        {
+            await this.safeClose(active.session);
+            this.active.delete(fingerprint);
+            throw error;
+        }
     }
 
     /**
-     * 收到对方公钥后，校验短哈希、校验指纹、记录公钥。
+     * 应答方：处理入站消息。
      *
-     * @param {Fingerprint} fingerprint 对方指纹
-     * @param {string} publicKeyPem 对方公钥
-     * @param {number} [nowMs] 当前时间，默认 Date.now()
-     * @returns {Promise<PairingState>} 更新后的状态
+     * 处理 pair.begin 时返回 "detached"（把会话交给配对流程，别再当普通请求读）；
+     * 其它配对消息不该走到这里（会话已经交给 pending 持有）。
+     *
+     * @param {Session} session 会话
+     * @param {import("../protocol/messages.js").WgMessage} message 消息
+     * @returns {Promise<"detached" | "continue">} 是否把会话从普通请求循环里摘出去
      */
-    async acceptPublicKey(fingerprint, publicKeyPem, nowMs)
+    async handleInbound(session, message)
     {
-        void fingerprint;
-        void publicKeyPem;
-        void nowMs;
-        throw new NotImplementedError("pairing.acceptPublicKey");
+        if (message.type !== MessageType.PAIR_BEGIN)
+        {
+            return "continue";
+        }
+
+        const fingerprint = session.peerFingerprint;
+        if (this.registry.findPaired(fingerprint) !== null)
+        {
+            await session.send(MessageType.PAIR_REJECT, { reason: "already-paired" });
+            return "continue";
+        }
+
+        const ownNonce = crypto.randomBytes(16).toString("hex");
+        /** @type {PendingPairing} */
+        const pending =
+        {
+            fingerprint,
+            alias: typeof message.payload.alias === "string" ? message.payload.alias : "",
+            session,
+            ownNonce,
+            peerPublicKeyPem: session.peerPublicKeyPem,
+            receivedAt: Date.now()
+        };
+        this.pending.set(fingerprint, pending);
+
+        session.socket.once("close", () =>
+        {
+            if (this.pending.get(fingerprint)?.session === session)
+            {
+                this.pending.delete(fingerprint);
+            }
+        });
+
+        await session.send(MessageType.PAIR_CHALLENGE, { nonce: ownNonce });
+        this.logger.info("收到来自 %s（%s）的配对请求，等待本机确认", fingerprint, pending.alias);
+        return "detached";
     }
 
     /**
-     * 校验对方的签名证明，全部通过则写入已配对列表。
+     * 应答方：用户确认后完成配对。
      *
      * @param {Fingerprint} fingerprint 对方指纹
-     * @param {{ challenge: string, signature: string }} proof 对方的挑战-签名
-     * @returns {Promise<PairedDevice>} 写入后的配对记录
+     * @param {string} shortHash 用户输入的对方短哈希
+     * @returns {Promise<PairedDevice>} 配对完成后的记录
      */
-    async complete(fingerprint, proof)
+    async acceptPending(fingerprint, shortHash)
     {
-        void fingerprint;
-        void proof;
-        throw new NotImplementedError("pairing.complete");
+        const pending = this.pending.get(fingerprint);
+        if (pending === undefined)
+        {
+            throw new WgError(ErrorCode.USAGE, "没有等待确认的配对请求");
+        }
+
+        const check = verifyShortHash(pending.peerPublicKeyPem, shortHash, Date.now());
+        if (!check.ok)
+        {
+            await this.rejectPending(fingerprint, check.kind === "expired" ? "short-hash-expired" : "short-hash-mismatch");
+            throw new WgError(
+                check.kind === "expired" ? ErrorCode.SHORT_HASH_EXPIRED : ErrorCode.SHORT_HASH_MISMATCH,
+                check.kind === "expired" ? "对方短哈希已过期，请让对方重新报一次" : "短哈希对不上，请核对对方屏幕上的值"
+            );
+        }
+
+        const { self } = await this.createTransport();
+
+        /** @type {string | null} */
+        let peerNonce = null;
+        /** @type {string | null} */
+        let peerConfirm = null;
+        /** @type {string | null} */
+        let peerPublicKeyPem = null;
+        const deadline = Date.now() + 120_000;
+
+        try
+        {
+            while (peerNonce === null || peerConfirm === null || peerPublicKeyPem === null)
+            {
+                const remaining = deadline - Date.now();
+                if (remaining <= 0)
+                {
+                    throw new WgError(ErrorCode.PAIRING_TIMEOUT, "等对方发来公钥和签名超时");
+                }
+                const message = await pending.session.next(remaining);
+
+                if (message.type === MessageType.PAIR_CHALLENGE)
+                {
+                    peerNonce = typeof message.payload.nonce === "string" ? message.payload.nonce : null;
+                }
+                else if (message.type === MessageType.PAIR_PUBLIC_KEY)
+                {
+                    peerPublicKeyPem = typeof message.payload.publicKey === "string" ? message.payload.publicKey : null;
+                }
+                else if (message.type === MessageType.PAIR_CONFIRM)
+                {
+                    peerConfirm = typeof message.payload.signature === "string" ? message.payload.signature : null;
+                }
+                else if (message.type === MessageType.PAIR_REJECT)
+                {
+                    throw new WgError(ErrorCode.PAIRING_DECLINED, "对端放弃了配对");
+                }
+            }
+
+            const publicKeyOk = computeFingerprint(peerPublicKeyPem) === fingerprint;
+            const signatureOk = verifyMessage(
+                pending.peerPublicKeyPem,
+                pending.ownNonce,
+                Buffer.from(peerConfirm, "base64")
+            );
+            if (!publicKeyOk || !signatureOk || peerNonce === null)
+            {
+                await this.rejectPending(fingerprint, publicKeyOk ? "bad-signature" : "fingerprint-mismatch");
+                throw new WgError(ErrorCode.PAIRING_VERIFY_FAILED, "对端公钥或签名校验失败");
+            }
+
+            await pending.session.send(MessageType.PAIR_PUBLIC_KEY, { publicKey: self.publicKeyPem });
+            await pending.session.send(
+                MessageType.PAIR_CONFIRM,
+                { signature: signMessage(self.privateKeyPem, peerNonce).toString("base64") }
+            );
+
+            const record = await this.finishPairing(fingerprint, pending.alias);
+            await this.safeClose(pending.session);
+            this.pending.delete(fingerprint);
+            return record;
+        }
+        catch (error)
+        {
+            await this.safeClose(pending.session);
+            this.pending.delete(fingerprint);
+            throw error;
+        }
     }
 
     /**
-     * 拒绝或中止一次配对，清理内存状态。
+     * 应答方：拒绝一个待确认请求。
      *
      * @param {Fingerprint} fingerprint 对方指纹
-     * @param {string} [reason] 原因说明
-     * @returns {Promise<void>} 清理完成
+     * @param {string} [reason] 原因
+     * @returns {Promise<void>} 处理完成
      */
-    async abort(fingerprint, reason)
+    async rejectPending(fingerprint, reason = "declined")
     {
-        void fingerprint;
-        void reason;
-        throw new NotImplementedError("pairing.abort");
+        const pending = this.pending.get(fingerprint);
+        if (pending === undefined)
+        {
+            return;
+        }
+        this.pending.delete(fingerprint);
+        try
+        {
+            await pending.session.send(MessageType.PAIR_REJECT, { reason });
+        }
+        catch
+        {
+            // 对方可能已经走了
+        }
+        await this.safeClose(pending.session);
     }
 
     /**
-     * 查询某设备当前的配对阶段。
+     * 发起方：中止配对。
      *
      * @param {Fingerprint} fingerprint 对方指纹
-     * @returns {PairingState | null} 状态或 null
+     * @param {string} [reason] 原因
+     * @returns {Promise<void>} 处理完成
+     */
+    async abort(fingerprint, reason = "declined")
+    {
+        const active = this.active.get(fingerprint);
+        if (active === undefined)
+        {
+            return;
+        }
+        this.active.delete(fingerprint);
+        try
+        {
+            await active.session.send(MessageType.PAIR_REJECT, { reason });
+        }
+        catch
+        {
+            // 对方可能已经走了
+        }
+        await this.safeClose(active.session);
+    }
+
+    /**
+     * 查询某设备当前的配对情况。
+     *
+     * @param {Fingerprint} fingerprint 对方指纹
+     * @returns {"active" | "pending" | null} 状态
      */
     getState(fingerprint)
     {
-        void fingerprint;
-        throw new NotImplementedError("pairing.getState");
+        if (this.active.has(fingerprint))
+        {
+            return "active";
+        }
+        if (this.pending.has(fingerprint))
+        {
+            return "pending";
+        }
+        return null;
+    }
+
+    /**
+     * 写入配对记录（两边共用）。
+     *
+     * @param {Fingerprint} fingerprint 对方指纹
+     * @param {string} alias 对方别名
+     * @returns {Promise<PairedDevice>} 写入的记录
+     */
+    async finishPairing(fingerprint, alias)
+    {
+        const pending = this.pending.get(fingerprint) ?? null;
+        const active = this.active.get(fingerprint) ?? null;
+        const publicKeyPem = active !== null
+            ? active.session.peerPublicKeyPem
+            : (pending !== null ? pending.peerPublicKeyPem : "");
+
+        /** @type {PairedDevice} */
+        const record =
+        {
+            fingerprint,
+            publicKey: publicKeyPem,
+            alias: alias.length > 0 ? alias : fingerprint,
+            pairedAt: new Date().toISOString()
+        };
+
+        await this.registry.addPaired(record);
+        this.logger.info("配对完成：%s（%s）", record.alias, record.fingerprint);
+        return record;
+    }
+
+    /**
+     * @param {Session} session 会话
+     * @returns {Promise<void>} 关闭完成
+     */
+    async safeClose(session)
+    {
+        try
+        {
+            await session.close();
+        }
+        catch
+        {
+            // 已经关了就算了
+        }
     }
 }

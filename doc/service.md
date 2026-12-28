@@ -134,9 +134,14 @@ wguard pull demo
 | 连接 | 一连接一请求，读完即关；超时（默认 120 秒）或断开按「没有常驻服务」处理 |
 | 鉴权 | 不做额外鉴权，靠 socket 文件权限；不跨机暴露 |
 
-需要用户在终端补信息的环节（例如多个候选要选一台）用**两阶段**完成：
-服务端第一次回 `error.code = WG_AMBIGUOUS_PEER` 且 `error.extra.candidates` 带候选列表，
-CLI 提问后把选中的指纹放进 `options` 再发一次同一命令。常驻服务里不碰终端。
+需要用户在终端补信息的环节（例如多个候选选一台、配对时确认与输入短哈希）用**两阶段**完成：
+
+1. 命令返回 `CommandResult.needs = { id, kind, message, options? }` —— 说明要问用户什么；
+2. CLI 负责提问（`cli/router.js` 的 `askNeeds`，用 readline），把答案放进
+   `ServiceRequest.answers[id]`，再把**同一条命令**重发一次；
+3. 命令读 `global.answers`，接着往下走（状态留在常驻服务内存里，例如配对的 pending 会话）。
+
+所以常驻服务里不碰终端，`--json` 模式下 `needs` 会被当作用法错误（不能交互）。
 
 ## 串行模型：同一时刻只处理一个请求
 

@@ -3,7 +3,10 @@
  * `wguard peers` —— 查看/管理已配对设备。
  */
 
-import { NotImplementedError } from "../../core/errors.js";
+import { parseCommandArgs } from "../args.js";
+import { renderTable } from "../format.js";
+import { ErrorCode, WgError } from "../../core/errors.js";
+import { normalizeFingerprint } from "../../identity/fingerprint.js";
 
 /** @type {import("./index.js").CliCommand} */
 export const peersCommand =
@@ -29,9 +32,51 @@ export const peersCommand =
      */
     async run(context, args, global)
     {
-        void context;
-        void args;
         void global;
-        throw new NotImplementedError("cli.peers");
+        const parsed = parseCommandArgs(args);
+        const subcommand = parsed.positionals[0] ?? "list";
+
+        await context.registry.load();
+
+        if (subcommand === "list")
+        {
+            const peers = await context.registry.listPaired();
+            if (peers.length === 0)
+            {
+                return { exitCode: 0, lines: ["还没有配对过的设备"], data: [] };
+            }
+            const rows = peers.map((peer) =>
+            {
+                return [
+                    peer.alias,
+                    peer.fingerprint,
+                    peer.pairedAt,
+                    peer.lastSeenAt ?? "-"
+                ];
+            });
+            return {
+                exitCode: 0,
+                lines: [renderTable(["别名", "指纹", "配对时间", "最后出现"], rows)],
+                data: peers
+            };
+        }
+
+        if (subcommand === "remove")
+        {
+            const raw = parsed.positionals[1];
+            if (raw === undefined)
+            {
+                throw new WgError(ErrorCode.USAGE, "用法：wguard peers remove <指纹>");
+            }
+            const fingerprint = normalizeFingerprint(raw);
+            await context.registry.removePaired(fingerprint);
+            return {
+                exitCode: 0,
+                lines: [`已删除配对记录：${fingerprint}`],
+                data: { removed: fingerprint }
+            };
+        }
+
+        throw new WgError(ErrorCode.USAGE, `peers 的子命令只有 list / remove，收到：${subcommand}`);
     }
 };

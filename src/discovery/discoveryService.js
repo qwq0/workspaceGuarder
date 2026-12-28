@@ -7,10 +7,10 @@
  *   - 浏览局域网设备，把结果交给 PeerRegistry；
  *   - 对外提供"当前能看到哪些设备"的查询接口（带配对状态）。
  *
- * 状态：骨架。
+ * start() 是幂等的：已经在跑就返回 false，不会重复广播。
  */
 
-import { NotImplementedError } from "../core/errors.js";
+import { MdnsAdvertiser, MdnsBrowser, TXT_KEY_ALIAS, TXT_KEY_FINGERPRINT, TXT_KEY_PROTOCOL_VERSION } from "./mdns.js";
 
 /**
  * @typedef {import("../types.js").AppContext} AppContext
@@ -45,11 +45,52 @@ export class DiscoveryService
     /**
      * 启动广播与浏览。
      *
-     * @returns {Promise<void>} 启动完成
+     * @returns {Promise<boolean>} 本次调用真的启动了返回 true；已经在跑或已禁用返回 false
      */
     async start()
     {
-        throw new NotImplementedError("discovery.start");
+        if (this.advertiser !== null || this.browser !== null)
+        {
+            return false;
+        }
+        if (!this.config.mdnsEnabled)
+        {
+            this.logger.debug("mDNS 已禁用，跳过广播与浏览");
+            return false;
+        }
+
+        const material = await this.identity.material();
+        const record = await this.describeSelfRecord();
+
+        const advertiser = new MdnsAdvertiser(
+            {
+                serviceType: this.config.mdnsServiceType,
+                instanceName: record.instanceName,
+                port: this.config.listenPort,
+                fingerprint: material.fingerprint,
+                protocolVersion: this.config.protocolVersion,
+                alias: this.config.deviceAlias,
+                logger: this.logger
+            }
+        );
+        await advertiser.start();
+        this.advertiser = advertiser;
+
+        const browser = new MdnsBrowser(
+            {
+                serviceType: this.config.mdnsServiceType,
+                logger: this.logger
+            }
+        );
+        await browser.start(
+            {
+                onDevice: (device) => this.registry.markSeen(device),
+                onDeviceGone: (instanceName) => this.registry.markGone(instanceName)
+            }
+        );
+        this.browser = browser;
+
+        return true;
     }
 
     /**
@@ -59,7 +100,19 @@ export class DiscoveryService
      */
     async stop()
     {
-        throw new NotImplementedError("discovery.stop");
+        const browser = this.browser;
+        const advertiser = this.advertiser;
+        this.browser = null;
+        this.advertiser = null;
+
+        if (browser !== null)
+        {
+            await browser.stop();
+        }
+        if (advertiser !== null)
+        {
+            await advertiser.stop();
+        }
     }
 
     /**
@@ -69,7 +122,10 @@ export class DiscoveryService
      */
     async listDevices()
     {
-        throw new NotImplementedError("discovery.listDevices");
+        return this.registry.listSeen().map((device) =>
+        {
+            return { ...device, paired: this.registry.findPaired(device.fingerprint) !== null };
+        });
     }
 
     /**
@@ -80,8 +136,8 @@ export class DiscoveryService
      */
     async findDevice(fingerprint)
     {
-        void fingerprint;
-        throw new NotImplementedError("discovery.findDevice");
+        const device = this.registry.listSeen().find((item) => item.fingerprint === fingerprint) ?? null;
+        return device;
     }
 
     /**
@@ -91,6 +147,16 @@ export class DiscoveryService
      */
     async describeSelfRecord()
     {
-        throw new NotImplementedError("discovery.describeSelfRecord");
+        const material = await this.identity.material();
+
+        return {
+            instanceName: `${this.config.deviceAlias}-${material.deviceId}`,
+            txt:
+            {
+                [TXT_KEY_FINGERPRINT]: material.fingerprint,
+                [TXT_KEY_PROTOCOL_VERSION]: this.config.protocolVersion,
+                [TXT_KEY_ALIAS]: this.config.deviceAlias
+            }
+        };
     }
 }

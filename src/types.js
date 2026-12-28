@@ -130,12 +130,24 @@
  */
 
 /**
+ * 需要用户在终端补充的信息（两阶段交互）。
+ * 命令返回它 → CLI 提问 → 把答案放进 ServiceRequest.answers 再发一次同样的请求。
+ *
+ * @typedef {Object} CommandNeeds
+ * @property {string} id 答案的键名（命令自己定义，例如 "target" / "peerHash" / "accept"）
+ * @property {"text" | "confirm" | "choose"} kind 提问类型
+ * @property {string} message 问题文本
+ * @property {string[]} [options] kind 为 choose 时的选项文本（答案是选中的下标）
+ */
+
+/**
  * 一条命令请求。CLI 把 argv 解析成这个结构；IPC 就是把同样的结构序列化后发给常驻服务。
  *
  * @typedef {Object} ServiceRequest
  * @property {string} command 命令名（与 cli/commands 里的 name 一致）
  * @property {string[]} args 位置参数
  * @property {Record<string, unknown>} [options] 选项（--json、--branch、--home 等）
+ * @property {Record<string, unknown>} [answers] 两阶段交互里用户已经给出的答案
  */
 
 /**
@@ -150,6 +162,7 @@
  * @property {string[]} [lines] 要打印到 stdout 的文本行
  * @property {unknown} [data] 结构化结果（--json 时输出）
  * @property {{ code: string, message: string, extra?: Record<string, unknown> }} [error] 失败详情
+ * @property {CommandNeeds} [needs] 还需要用户回答一个问题（CLI 提问后带答案重发）
  */
 
 /**
@@ -178,4 +191,5 @@
  * @property {import("./transport/channelService.js").ChannelService} channels 只读通道服务
  * @property {import("./sync/pullService.js").PullService} pull pull 服务
  * @property {import("./sync/pushService.js").PushService} push push 服务
+ * @property {import("./service/serviceHost.js").ServiceHost | null} service 常驻服务（只在常驻进程里有值）
  */

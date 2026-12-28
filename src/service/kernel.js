@@ -47,7 +47,8 @@ export async function dispatch(context, request)
     try
     {
         /** @type {GlobalOptions} */
-        const global = /** @type {any} */ (request.options ?? {});
+        const global = /** @type {any} */ ({ ...(request.options ?? {}) });
+        global.answers = request.answers ?? {};
         return await command.run(context, request.args ?? [], global);
     }
     catch (error)

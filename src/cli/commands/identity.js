@@ -3,7 +3,9 @@
  * `wguard identity` —— 查看本机身份信息。
  */
 
-import { NotImplementedError } from "../../core/errors.js";
+import { parseCommandArgs } from "../args.js";
+import { renderFields } from "../format.js";
+import { ErrorCode, WgError } from "../../core/errors.js";
 
 /** @type {import("./index.js").CliCommand} */
 export const identityCommand =
@@ -30,9 +32,72 @@ export const identityCommand =
      */
     async run(context, args, global)
     {
-        void context;
-        void args;
         void global;
-        throw new NotImplementedError("cli.identity");
+        const parsed = parseCommandArgs(args);
+        const subcommand = parsed.positionals[0] ?? "show";
+
+        if (subcommand !== "show" && subcommand !== "hash")
+        {
+            throw new WgError(ErrorCode.USAGE, `identity 的子命令只有 show / hash，收到：${subcommand}`);
+        }
+
+        const identity = await context.identity.load();
+        if (identity === null)
+        {
+            return {
+                exitCode: 1,
+                error:
+                {
+                    code: ErrorCode.IDENTITY_MISSING,
+                    message: "还没有本机身份，先运行 wguard init"
+                }
+            };
+        }
+
+        const shortHash = await context.identity.currentShortHash();
+
+        if (subcommand === "hash")
+        {
+            return {
+                exitCode: 0,
+                lines: [`${shortHash}    （60 秒内有效）`],
+                data: { shortHash }
+            };
+        }
+
+        const lines = renderFields(
+            [
+                ["指纹", identity.fingerprint],
+                ["别名", context.config.deviceAlias],
+                ["设备 id", identity.deviceId],
+                ["创建时间", identity.createdAt],
+                ["短哈希", `${shortHash}（60 秒内有效）`],
+                ["公钥", firstLineOf(identity.publicKey)]
+            ]
+        );
+
+        return {
+            exitCode: 0,
+            lines: [lines],
+            data:
+            {
+                fingerprint: identity.fingerprint,
+                alias: context.config.deviceAlias,
+                deviceId: identity.deviceId,
+                createdAt: identity.createdAt,
+                shortHash
+            }
+        };
     }
 };
+
+/**
+ * 公钥多行 PEM 只展示首行，避免刷屏。
+ *
+ * @param {string} pem PEM 文本
+ * @returns {string} 首行
+ */
+function firstLineOf(pem)
+{
+    return pem.split("\n")[0];
+}

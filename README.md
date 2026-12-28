@@ -2,8 +2,9 @@
 
 局域网内的多设备工作区守护者：让同一份 Git 仓库在多台设备之间**只读地**互相拉取。
 
-> 状态：**v0.1 骨架**。目录结构、模块边界、JSDoc 类型与文档已就绪，
-> 业务逻辑尚未实现（所有功能入口都抛出 `NotImplementedError`）。详见 [doc/roadmap.md](doc/roadmap.md)。
+> 状态：**v0.2**。阶段 1~8 已实现并跑通端到端（身份、mDNS 发现、TLS 会话、常驻服务 + IPC、
+> 配对、托管工作区、只读通道、pull / push）。剩余：`--daemon`、systemd 模板、`--peer` 手动地址、测试与 CI。
+> 进度见 [doc/roadmap.md](doc/roadmap.md)。
 
 ## 它做什么
 

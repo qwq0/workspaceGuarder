@@ -56,6 +56,7 @@ export async function createAppContext(options = {})
         repos,
         channels,
         pull,
-        push
+        push,
+        service: null
     };
 }

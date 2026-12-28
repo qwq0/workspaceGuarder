@@ -13,9 +13,9 @@
  */
 
 import { createAppContext } from "../core/context.js";
-import { ErrorCode } from "../core/errors.js";
+import { ErrorCode, WgError } from "../core/errors.js";
 import { dispatch, toErrorResult } from "./kernel.js";
-import { ipcEndpointOf } from "./ipc.js";
+import { ipcEndpointOf, isServiceRunning, sendRequest } from "./ipc.js";
 import { resolvePaths } from "../storage/paths.js";
 
 /**
@@ -34,11 +34,24 @@ import { resolvePaths } from "../storage/paths.js";
  */
 export async function tryInvokeOverIpc(request, options)
 {
-    // TODO 骨架：ipc.isServiceRunning / ipc.sendRequest 实现后，这里改成
-    //   if (await isServiceRunning(options.endpoint)) { return await sendRequest(...); }
-    void request;
-    void options;
-    return null;
+    if (!(await isServiceRunning(options.endpoint)))
+    {
+        return null;
+    }
+
+    try
+    {
+        return await sendRequest({ endpoint: options.endpoint, request, timeoutMs: options.timeoutMs });
+    }
+    catch (error)
+    {
+        if (error instanceof WgError && error.code === ErrorCode.SERVICE_UNAVAILABLE)
+        {
+            // 常驻服务刚好退出了：按「没有常驻服务」处理，退回自行运行
+            return null;
+        }
+        throw error;
+    }
 }
 
 /**
@@ -56,11 +69,22 @@ export async function invoke(request, options = {})
     const paths = resolvePaths(options.homeDir);
     const endpoint = ipcEndpointOf(paths);
 
-    const remote = await tryInvokeOverIpc(request, { endpoint, timeoutMs: options.timeoutMs });
+    /** @type {CommandResult | null} */
+    let remote = null;
+    try
+    {
+        remote = await tryInvokeOverIpc(request, { endpoint, timeoutMs: options.timeoutMs });
+    }
+    catch (error)
+    {
+        return toErrorResult(error);
+    }
+
     if (remote !== null)
     {
         return remote;
     }
+
 
     if (options.clientOnly === true)
     {

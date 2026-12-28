@@ -81,7 +81,8 @@
 - 指纹不在 `peers.json` 里 → 回 `error { code: WG_PEER_NOT_PAIRED }` 并断开；
 - 验签失败 → 回 `error { code: WG_PAIRING_VERIFY_FAILED }` 并断开。
 
-挑战应答的原文：`challenge` + 本次连接双方指纹（防止跨会话重放）。
+挑战应答的原文：`wg-hello:<challenge>:<发起挑战方指纹>:<回应方指纹>`（防止跨会话重放）。
+实现见 `src/transport/session.js` 的 `handshakePayload()`。
 
 ## 一次 pull 的完整消息流
 

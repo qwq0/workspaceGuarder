@@ -9,6 +9,7 @@
 
 import process from "node:process";
 import readline from "node:readline/promises";
+import { ErrorCode, WgError } from "../core/errors.js";
 
 /** @type {readline.Interface | null} */
 let activeInterface = null;
@@ -28,6 +29,10 @@ function getInterface()
                 output: process.stdout
             }
         );
+        activeInterface.once("close", () =>
+        {
+            activeInterface = null;
+        });
     }
     return activeInterface;
 }
@@ -37,9 +42,14 @@ function getInterface()
  *
  * @param {string} question 问题文本
  * @returns {Promise<string>} 用户输入（已去掉首尾空白）
+ * @throws {WgError} 标准输入已经结束时抛 WG_ABORTED
  */
 export async function askLine(question)
 {
+    if (process.stdin.readableEnded)
+    {
+        throw new WgError(ErrorCode.ABORTED, "标准输入已结束，无法继续交互");
+    }
     const answer = await getInterface().question(question);
     return answer.trim();
 }

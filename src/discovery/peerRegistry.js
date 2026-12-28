@@ -5,11 +5,11 @@
  * 两张表：
  *   - paired：已经完成配对的设备，持久化到 peers.json；
  *   - seen：本次运行期间通过 mDNS 看到的设备，仅存内存。
- *
- * 状态：骨架。除类型与签名外尚未实现。
  */
 
-import { NotImplementedError } from "../core/errors.js";
+import { ErrorCode, WgError } from "../core/errors.js";
+import { readJson, writeJson } from "../storage/jsonStore.js";
+import { isValidFingerprint, normalizeFingerprint } from "../identity/fingerprint.js";
 
 /**
  * @typedef {import("../types.js").AppContext} AppContext
@@ -45,13 +45,33 @@ export class PeerRegistry
     }
 
     /**
-     * 从 peers.json 载入已配对设备。
+     * 从 peers.json 载入已配对设备（重复调用会覆盖内存里的表）。
      *
      * @returns {Promise<void>} 载入完成
      */
     async load()
     {
-        throw new NotImplementedError("registry.load");
+        const raw = await readJson(this.paths.peersFile, /** @type {unknown} */ (null));
+        this.paired.clear();
+
+        if (raw === null || typeof raw !== "object")
+        {
+            return;
+        }
+
+        const record = /** @type {Record<string, unknown>} */ (raw);
+        const list = Array.isArray(record.peers) ? record.peers : [];
+
+        for (const item of list)
+        {
+            const device = validatePairedDevice(item);
+            if (device === null)
+            {
+                this.logger.warn("peers.json 里有一条记录不合法，已跳过");
+                continue;
+            }
+            this.paired.set(device.fingerprint, device);
+        }
     }
 
     /**
@@ -61,7 +81,7 @@ export class PeerRegistry
      */
     async listPaired()
     {
-        throw new NotImplementedError("registry.listPaired");
+        return [...this.paired.values()];
     }
 
     /**
@@ -72,8 +92,7 @@ export class PeerRegistry
      */
     findPaired(fingerprint)
     {
-        void fingerprint;
-        throw new NotImplementedError("registry.findPaired");
+        return this.paired.get(fingerprint) ?? null;
     }
 
     /**
@@ -84,8 +103,8 @@ export class PeerRegistry
      */
     async addPaired(device)
     {
-        void device;
-        throw new NotImplementedError("registry.addPaired");
+        this.paired.set(device.fingerprint, device);
+        await this.persist();
     }
 
     /**
@@ -96,8 +115,12 @@ export class PeerRegistry
      */
     async removePaired(fingerprint)
     {
-        void fingerprint;
-        throw new NotImplementedError("registry.removePaired");
+        if (!this.paired.has(fingerprint))
+        {
+            throw new WgError(ErrorCode.PEER_NOT_PAIRED, `没有与 ${fingerprint} 的配对记录`);
+        }
+        this.paired.delete(fingerprint);
+        await this.persist();
     }
 
     /**
@@ -108,8 +131,34 @@ export class PeerRegistry
      */
     markSeen(device)
     {
-        void device;
-        throw new NotImplementedError("registry.markSeen");
+        this.seen.set(device.fingerprint, device);
+    }
+
+    /**
+     * 某台设备从 mDNS 上消失。
+     *
+     * @param {string} instanceName 实例名
+     * @returns {void}
+     */
+    markGone(instanceName)
+    {
+        for (const [fingerprint, device] of this.seen)
+        {
+            if (device.instanceName === instanceName)
+            {
+                this.seen.delete(fingerprint);
+            }
+        }
+    }
+
+    /**
+     * 列出本次运行期间看到过的设备（内存快照）。
+     *
+     * @returns {DeviceDescriptor[]} 设备列表
+     */
+    listSeen()
+    {
+        return [...this.seen.values()];
     }
 
     /**
@@ -121,9 +170,15 @@ export class PeerRegistry
      */
     async touch(fingerprint, info)
     {
-        void fingerprint;
-        void info;
-        throw new NotImplementedError("registry.touch");
+        const device = this.paired.get(fingerprint);
+        if (device === undefined)
+        {
+            return;
+        }
+        device.lastSeenAt = new Date(info.timestampMs ?? Date.now()).toISOString();
+        device.lastHost = info.host;
+        device.lastPort = info.port;
+        await this.persist();
     }
 
     /**
@@ -133,6 +188,89 @@ export class PeerRegistry
      */
     async listReachable()
     {
-        throw new NotImplementedError("registry.listReachable");
+        const now = Date.now();
+        /** @type {Array<PairedDevice & { host: string, port: number }>} */
+        const result = [];
+
+        for (const device of this.paired.values())
+        {
+            const seen = this.seen.get(device.fingerprint) ?? null;
+            const seenFresh = seen !== null && now - seen.seenAt <= REACHABLE_TTL_MS;
+
+            const lastSeenMs = device.lastSeenAt === undefined ? 0 : Date.parse(device.lastSeenAt);
+            const lastFresh = Number.isFinite(lastSeenMs) && now - lastSeenMs <= REACHABLE_TTL_MS;
+
+            if (!seenFresh && !lastFresh)
+            {
+                continue;
+            }
+
+            const host = seenFresh ? seen.host : device.lastHost;
+            const port = seenFresh ? seen.port : device.lastPort;
+
+            if (host === undefined || host.length === 0 || port === undefined || port <= 0)
+            {
+                continue;
+            }
+            result.push({ ...device, host, port });
+        }
+
+        return result;
     }
+
+    /**
+     * 把当前配对表写回 peers.json。
+     *
+     * @returns {Promise<void>} 写入完成
+     */
+    async persist()
+    {
+        await writeJson(this.paths.peersFile, { peers: [...this.paired.values()] });
+    }
+}
+
+/**
+ * 校验 peers.json 里的一条记录。
+ *
+ * @param {unknown} raw 原始值
+ * @returns {PairedDevice | null} 合法记录；不合法返回 null
+ */
+function validatePairedDevice(raw)
+{
+    if (raw === null || typeof raw !== "object")
+    {
+        return null;
+    }
+    const record = /** @type {Record<string, unknown>} */ (raw);
+    if (typeof record.fingerprint !== "string" || !isValidFingerprint(record.fingerprint))
+    {
+        return null;
+    }
+    if (typeof record.publicKey !== "string" || typeof record.alias !== "string" || typeof record.pairedAt !== "string")
+    {
+        return null;
+    }
+
+    /** @type {PairedDevice} */
+    const device =
+    {
+        fingerprint: normalizeFingerprint(record.fingerprint),
+        publicKey: record.publicKey,
+        alias: record.alias,
+        pairedAt: record.pairedAt
+    };
+
+    if (typeof record.lastSeenAt === "string")
+    {
+        device.lastSeenAt = record.lastSeenAt;
+    }
+    if (typeof record.lastHost === "string")
+    {
+        device.lastHost = record.lastHost;
+    }
+    if (typeof record.lastPort === "number")
+    {
+        device.lastPort = record.lastPort;
+    }
+    return device;
 }
