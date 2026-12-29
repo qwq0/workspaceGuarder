@@ -35,6 +35,8 @@ export { ipcEndpointOf, isServiceRunning, sendRequest, startIpcServer } from "./
 export { ServiceHost } from "./service/serviceHost.js";
 export { invoke, tryInvokeOverIpc } from "./service/serviceClient.js";
 
+export { buildSystemServiceRequest, detectBackend, installSystemService, planSystemServiceInstall, systemServiceStatus, uninstallSystemService } from "./system/index.js";
+
 export { PairingService } from "./pairing/pairingService.js";
 
 export { WorkspaceRegistry } from "./repos/workspaceRegistry.js";

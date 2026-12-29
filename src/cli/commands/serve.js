@@ -6,7 +6,7 @@
  * 它在配置的端口上提供 TLS 会话服务，在 mDNS 上应答自己，并处理
  * repo.query / channel.open / sync.pullRequest 这些来自已配对设备的请求。
  *
- * 前台运行（默认）：日志写 stderr，Ctrl-C 停止。`--daemon` 留到后续实现。
+ * 前台运行：日志写 stderr，Ctrl-C 停止。要登录后自动启动，用 `wguard service install`。
  */
 
 import process from "node:process";
@@ -20,7 +20,7 @@ export const serveCommand =
 {
     name: "serve",
     summary: "运行常驻服务（别人能连上你、你也一直在线）",
-    usage: "wguard serve [--foreground|--daemon] [--ipv4|--no-ipv4] [--ipv6|--no-ipv6] [--allow-external]",
+    usage: "wguard serve [--ipv4|--no-ipv4] [--ipv6|--no-ipv6] [--allow-external]",
     details:
     [
         "常驻服务负责：mDNS 广播与应答、TLS 监听、处理已配对设备的请求（repo.query /",
@@ -30,12 +30,12 @@ export const serveCommand =
         "但 CLI 的本地命令（identity、host、status 等）仍然照常可用。",
         "",
         "默认监听 IPv4 与 IPv6，且只接受局域网（私有网段 + link-local + 回环）的连接；",
-        "是否监听 v4/v6、是否接受局域网外的连接，都可以在 config.json 里配置或在这里用参数临时覆盖。"
+        "是否监听 v4/v6、是否接受局域网外的连接，都可以在 config.json 里配置或在这里用参数临时覆盖。",
+        "",
+        "前台运行；想让它随用户登录自动启动，用 wguard service install（systemd / launchd / 计划任务）。"
     ],
     options:
     [
-        { flag: "--foreground", description: "前台运行，日志直接打到终端（默认）" },
-        { flag: "--daemon", description: "转入后台运行（后续实现）" },
         { flag: "--ipv4 / --no-ipv4", description: "是否监听 IPv4（临时覆盖配置）" },
         { flag: "--ipv6 / --no-ipv6", description: "是否监听 IPv6（临时覆盖配置）" },
         { flag: "--allow-external", description: "接受局域网之外的连接（临时覆盖配置）" }
@@ -49,7 +49,7 @@ export const serveCommand =
     async run(context, args, global)
     {
         void global;
-        const parsed = parseCommandArgs(args, { flags: ["foreground", "daemon", "ipv4", "ipv6", "allow-external"] });
+        const parsed = parseCommandArgs(args, { flags: ["ipv4", "ipv6", "allow-external"] });
         const config = context.config;
 
         if (parsed.flags.ipv4 === false)
@@ -68,14 +68,6 @@ export const serveCommand =
         {
             throw new WgError(ErrorCode.CONFIG_INVALID, "listenIpv4 与 listenIpv6 至少要启用一个");
         }
-        if (parsed.flags.daemon === true)
-        {
-            return {
-                exitCode: 1,
-                error: { code: ErrorCode.NOT_IMPLEMENTED, message: "后台运行（--daemon）尚未实现，请前台运行" }
-            };
-        }
-
         const endpoint = ipcEndpointOf(context.paths);
         if (await isServiceRunning(endpoint))
         {

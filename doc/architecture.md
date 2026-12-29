@@ -62,12 +62,16 @@
 | `src/service/serviceClient.js` | CLI 侧 `invoke()`：有常驻服务走 IPC，没有就本地 dispatch | 已实现 |
 | `src/service/ipc.js` | 本地 IPC：Unix socket（Windows 回环端口）+ JSON Lines | 已实现 |
 | `src/service/serviceHost.js` | 常驻服务主体：mDNS + TLS 监听 + 入站会话 + IPC | 已实现 |
+| `src/system/systemd.js` | Linux systemd 用户服务（unit 生成、enable / disable） | 已实现 |
+| `src/system/launchd.js` | macOS launchd LaunchAgent（plist 生成） | 已实现 |
+| `src/system/winschtasks.js` | Windows 计划任务（schtasks） | 已实现 |
+| `src/system/index.js` | 平台分发：install / uninstall / status / plan | 已实现 |
 | `src/cli/main.js` | 进程入口，把 argv 交给 router | 已实现 |
 | `src/cli/router.js` | 全局参数解析 → ServiceRequest → 调用 invoke → 渲染 CommandResult | 已实现 |
 | `src/cli/help.js` | 帮助文本渲染（读命令元数据） | 已实现 |
 | `src/cli/prompt.js` | readline 交互：提问/确认/单选 | 已实现 |
 | `src/cli/format.js` | 表格与键值列表渲染 | 已实现 |
-| `src/cli/commands/*.js` | 10 个命令（含 `serve`）的元数据与入口 | 已实现 |
+| `src/cli/commands/*.js` | 11 个命令（含 `serve` / `service`）的元数据与入口 | 已实现 |
 
 > v0.1 时这里标过一批「骨架」；v0.2 之后全部模块都已实现，所以只剩「已实现」一种状态。
 > 清单与阶段划分见 [roadmap.md](roadmap.md)。

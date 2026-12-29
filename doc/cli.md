@@ -44,6 +44,7 @@ CLI 本身不做业务，它把命令包成 `ServiceRequest` 交给 `service/ser
 | `peers` | 列出 / 删除已配对设备 |
 | `host` | 托管本机 Git 工作区（add / list / remove） |
 | `serve` | 运行常驻服务（别人能连上你、你也一直在线） |
+| `service` | 注册/注销系统后台服务（登录后自动 serve） |
 | `pull` | 从其它设备拉取 |
 | `push` | 推给其它设备 |
 | `status` | 一屏看本机状态 |
@@ -112,14 +113,31 @@ wguard host remove <仓库名>
 ## serve
 
 ```
-wguard serve [--foreground] [--daemon]
-             [--ipv4|--no-ipv4] [--ipv6|--no-ipv6] [--allow-external]
+wguard serve [--ipv4|--no-ipv4] [--ipv6|--no-ipv6] [--allow-external]
 ```
 
 常驻服务：mDNS 广播与应答、TLS 监听、处理已配对设备的请求（`repo.query` /
 `channel.open` / `sync.pullRequest`）。默认监听 IPv4 + IPv6 且只收局域网来源，
 `--ipv4`/`--ipv6`/`--allow-external` 只是本次运行的临时覆盖，不改 `config.json`。
-详见 [service.md](service.md)。
+前台运行；想让它在登录后自动启动，用 `wguard service install`。详见 [service.md](service.md)。
+
+## service
+
+```
+wguard service <install | uninstall | status> [--dry-run]
+```
+
+把 `wguard serve` 注册成**用户级**系统服务（不需要 root / 管理员，登录后启动）：
+
+| 平台 | 做法 | 写什么 |
+| --- | --- | --- |
+| Linux | systemd 用户服务 | `~/.config/systemd/user/wguard.service` |
+| macOS | launchd LaunchAgent | `~/Library/LaunchAgents/local.workspaceguarder.serve.plist` |
+| Windows | 任务计划程序（`/SC ONLOGON`） | 不写文件，直接 `schtasks /Create` |
+
+- `install` 写入并启用、立即启动；`uninstall` 停止并删除；`status` 看安装/运行状态；
+- `--dry-run` 只打印将写入的文件内容和将执行的命令，什么都不改；
+- 注册前要求已经 `wguard init`（没有身份会报 `WG_IDENTITY_MISSING`）。
 
 ## pull
 
@@ -155,7 +173,7 @@ wguard status
 | `0` | 成功 |
 | `1` | 业务失败（`WgError`，stderr 会给出错误码） |
 | `2` | 用法错误（未知命令、参数不对） |
-| `3` | 功能尚未实现（`NotImplementedError`；目前只剩 `serve --daemon` 这类占位） |
+| `3` | 功能尚未实现（`NotImplementedError`；当前没有命令会走到这里，留给将来） |
 
 约定：错误信息一律写 stderr，正常结果写 stdout；`--json` 时错误 JSON 形如
 `{"ok":false,"error":{"code":"WG_…","message":"…"}}`。

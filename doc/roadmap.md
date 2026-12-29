@@ -22,7 +22,7 @@
 | CLI：入口、路由、帮助、交互（needs / answers 两阶段）、10 个命令（含 `serve`） | ✅ 已实现 |
 | 文档 17 篇（含 service.md） | ✅ |
 | 阶段 1~8（身份 / 发现 / TLS 会话 / 常驻服务与 IPC / 配对 / 托管 / 只读通道 / pull・push） | ✅ 已跑通端到端 |
-| 阶段 9（`--daemon`、systemd 模板、`--peer` 手动地址、测试与 CI） | ⬜ 待做 |
+| 阶段 9：系统服务注册 ✅；`--peer` 手动地址、`--json` 收尾、测试与 CI ⬜ 待做 | 🟡 部分完成 |
 
 ## 实现顺序（阶段 1~8 已完成，阶段 9 待做）
 
@@ -97,8 +97,9 @@
 
 ### 阶段 9：打磨
 
-- [ ] `wguard serve --daemon` 后台运行 + 日志文件
-- [ ] systemd / launchd 模板（可选，不做自启动安装）
+- [x] 系统后台服务注册：`wguard service install | uninstall | status`（Linux systemd 用户服务、macOS launchd、Windows 计划任务；`--dry-run` 预演）
+- [x] ~~`wguard serve --daemon`~~：不做（后台常驻改用系统服务）
+- [x] ~~systemd / launchd 模板~~：由 `wguard service` 直接生成并加载，不再单独提供模板文件
 - [ ] 手动指定对端 `--peer host:port`（mDNS 不可用或跨网段时）
 - [ ] `--json` 输出、错误文案统一
 - [ ] 测试与 CI
@@ -125,6 +126,7 @@
 | IPC | Unix domain socket + JSON Lines（0600）；Windows 回落 `127.0.0.1` 随机端口（`run/service.port`） |
 | 网络监听 | IPv4 / IPv6 默认都开、可分别关；默认只收局域网来源，`allowExternal` 放开 |
 | 交互形态 | 逐行问答，不做全屏 TUI；需要用户输入的环节由 CLI 做（两阶段：错误码带候选 → 再提交） |
+| 登录自启 | 不做 `--daemon`；用 `wguard service install` 注册用户级系统服务（systemd / launchd / 计划任务） |
 | 并发 | **全部不允许并发**：同一时刻只处理一个请求，忙时回 `WG_SERVICE_BUSY`（不排队） |
 | 同步前检查 | 不做（不比较历史）；直接 `git pull --ff-only`，失败就把 git 的错误交给调用方 |
 | 服务状态 | 只有三样：是否忙、正在请求哪个项目、最近一次请求（`ServiceStatus`） |

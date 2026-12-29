@@ -12,6 +12,7 @@ import { pairCommand } from "./pair.js";
 import { peersCommand } from "./peers.js";
 import { hostCommand } from "./host.js";
 import { serveCommand } from "./serve.js";
+import { serviceCommand } from "./service.js";
 import { pullCommand } from "./pull.js";
 import { pushCommand } from "./push.js";
 import { statusCommand } from "./status.js";
@@ -42,6 +43,7 @@ export const commands =
     peersCommand,
     hostCommand,
     serveCommand,
+    serviceCommand,
     pullCommand,
     pushCommand,
     statusCommand

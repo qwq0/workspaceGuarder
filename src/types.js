@@ -166,6 +166,15 @@
  */
 
 /**
+ * 注册系统后台服务时需要的路径信息（写进 systemd unit / launchd plist / 计划任务）。
+ *
+ * @typedef {Object} SystemServiceRequest
+ * @property {string} nodePath node 可执行文件的绝对路径
+ * @property {string} entryPath wguard 入口脚本的绝对路径（src/cli/main.js）
+ * @property {string} home 数据目录的绝对路径（作为 --home 传给 serve）
+ */
+
+/**
  * 常驻服务的实时状态（`wguard status` 展示用）。
  * 只有三样：忙不忙、正在请求哪个项目、最近一次请求。
  *

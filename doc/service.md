@@ -17,8 +17,10 @@
 
 | 方式 | 说明 |
 | --- | --- |
-| `wguard serve` | 前台启动（默认），Ctrl-C 退出 |
-| `wguard serve --daemon` | 转入后台（后续实现） |
+| `wguard serve` | 前台启动，Ctrl-C 退出 |
+| `wguard service install` | 注册用户级系统服务（systemd / launchd / 计划任务），登录后自动运行 |
+| `wguard service uninstall` | 注销并停止这个系统服务 |
+| `wguard service status` | 看装没装、在不在跑 |
 | `wguard serve --ipv4 / --no-ipv4` | 临时覆盖 `config.listenIpv4` |
 | `wguard serve --ipv6 / --no-ipv6` | 临时覆盖 `config.listenIpv6` |
 | `wguard serve --allow-external` | 临时覆盖 `config.allowExternal` |
@@ -131,7 +133,7 @@ wguard pull demo
 - 常驻服务只负责执行与保存状态（例如配对的 pending 会话），不向终端提问；
 - 代码层面的保险：`ServiceHost.start()` 会 `forbidInteractive()`（`src/core/interactive.js`），
   服务进程里一旦有人试图提问会立刻抛 `WG_USAGE`，而不是卡在读 stdin 上；
-- 待实现的 `--daemon`：子进程用 `stdio: "ignore"` 启动，根本拿不到终端。
+- 系统服务方式启动的进程本来就没有终端（stdin 不是终端），同样不会读输入。
 
 | 项目 | 约定 |
 | --- | --- |
@@ -187,6 +189,21 @@ wguard pull demo
 - 入站会话 30 秒没有消息就关闭；
 - 同时在用的只读通道最多一条（与串行模型一致）。
 
+## 登录后自动启动：`wguard service`
+
+| 平台 | 做法 | 写什么 / 跑什么 |
+| --- | --- | --- |
+| Linux | systemd **用户级**服务 | `~/.config/systemd/user/wguard.service`；`systemctl --user daemon-reload` + `enable --now wguard.service` |
+| macOS | launchd LaunchAgent | `~/Library/LaunchAgents/local.workspaceguarder.serve.plist`；`launchctl bootstrap gui/<uid>` |
+| Windows | 任务计划程序（登录时运行） | `schtasks /Create /TN workspaceGuarder /TR "… serve --home …" /SC ONLOGON /F` |
+
+- 三边都是**用户级**（不需要 root / 管理员），**登录后**启动；执行的都是
+  `node <入口> src/cli/main.js serve --home <数据目录>`；
+- 出意外退出时 systemd 用 `Restart=on-failure`、launchd 用 `KeepAlive` 拉起（Windows 计划任务按 ONLOGON 触发）；
+- `wguard service status` 看状态；`wguard service uninstall` 停止并删除；
+  `wguard service install --dry-run` 只打印将写入的文件与将执行的命令；
+- **不做 `--daemon`**：要后台常驻就注册系统服务；用户自己也可以 nohup / screen 之类解决。
+
 ## 生命周期
 
 | 事件 | 行为 |
@@ -200,7 +217,9 @@ wguard pull demo
 ## 日志
 
 - 前台：写 stderr，级别取 `config.logLevel`；
-- 后台：写 `<数据目录>/run/serve.log`（后续实现）；
+- systemd 方式：写 journal（`journalctl --user -u wguard.service`）；
+- launchd 方式：写 `<数据目录>/run/serve.log` 与 `run/serve.err.log`（plist 里指定）；
+- Windows 计划任务：由任务计划程序记录，程序本身仍写 stderr；
 - 记录入站请求的来源指纹与结果；**不记录**私钥、通道 token 原文。
 
 ## 与配置的关系

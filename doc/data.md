@@ -124,7 +124,7 @@
 | `service.port` | Windows 回落方案：IPC 端口号 | 服务退出后删 |
 | `service.pid` | 常驻服务进程号，用来做单实例检查 | 服务退出后删 |
 | `channels.json` | 通道签发表的镜像（仅调试用） | 可以 |
-| `*.log` | 调试日志（若启用） | 可以 |
+| `*.log` | 调试日志；launchd 方式会写 `serve.log` / `serve.err.log` | 可以 |
 
 通道授权本身**只在内存中**存在，`run/` 里只是方便排查的副本。
 
