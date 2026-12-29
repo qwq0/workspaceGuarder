@@ -122,7 +122,16 @@ wguard pull demo
 **纯客户端断言 `--client-only`**：不是配置项，只是命令行参数。带上它 = 要求「这次必须由常驻服务执行」；
 `invoke()` 在自行处理之前先做这个断言，连不上常驻服务就直接回 `WG_SERVICE_UNAVAILABLE` 退出，不降级。
 
-### IPC 细节
+### 常驻服务不读终端（当前没有需要输入的场景）
+
+`wguard serve`（前台）与后台常驻模式都**不会**使用 readline，也不会读 stdin：
+
+- 需要用户回答的环节一律两阶段：命令返回 `needs` → **CLI 进程**提问 → 答案放进
+  `ServiceRequest.answers` 重发同一条命令；
+- 常驻服务只负责执行与保存状态（例如配对的 pending 会话），不向终端提问；
+- 代码层面的保险：`ServiceHost.start()` 会 `forbidInteractive()`（`src/core/interactive.js`），
+  服务进程里一旦有人试图提问会立刻抛 `WG_USAGE`，而不是卡在读 stdin 上；
+- 待实现的 `--daemon`：子进程用 `stdio: "ignore"` 启动，根本拿不到终端。
 
 | 项目 | 约定 |
 | --- | --- |

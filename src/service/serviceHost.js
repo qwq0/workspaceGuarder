@@ -22,6 +22,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { ErrorCode, WgError } from "../core/errors.js";
+import { forbidInteractive } from "../core/interactive.js";
 import { MessageType } from "../protocol/messages.js";
 import { createDeviceCertificate } from "../transport/tls.js";
 import { listenSessions } from "../transport/session.js";
@@ -87,6 +88,9 @@ export class ServiceHost
         {
             return;
         }
+
+        // 常驻服务进程不读终端：之后任何提问都会抛错，而不是卡在读 stdin 上
+        forbidInteractive();
 
         const context = this.context;
         const config = context.config;

@@ -10,6 +10,7 @@
 import process from "node:process";
 import readline from "node:readline/promises";
 import { ErrorCode, WgError } from "../core/errors.js";
+import { assertInteractive } from "../core/interactive.js";
 
 /** @type {readline.Interface | null} */
 let activeInterface = null;
@@ -46,6 +47,8 @@ function getInterface()
  */
 export async function askLine(question)
 {
+    assertInteractive();
+
     if (process.stdin.readableEnded)
     {
         throw new WgError(ErrorCode.ABORTED, "标准输入已结束，无法继续交互");
