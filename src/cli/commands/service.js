@@ -92,6 +92,11 @@ export const serviceCommand =
  */
 async function installCommand(context, dryRun)
 {
+    if (context.config.serviceEnabled === false)
+    {
+        throw new WgError(ErrorCode.SERVICE_DISABLED, "配置里 serviceEnabled=false：注册了也不会运行，先把 config.json 里的 serviceEnabled 改成 true");
+    }
+
     const identity = await context.identity.load();
     if (identity === null)
     {

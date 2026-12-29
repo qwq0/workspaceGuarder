@@ -21,8 +21,8 @@
 {
     "type": "channel.open",
     "id": "0e6c7a8e-3a58-4c0e-9a52-6b1f1f3f6a11",
-    "from": "WG-7K2M4-QXA9R-3TFVE-8NZBD",
-    "to": "WG-1P9SD-8VH2C-4KM7Q-ZX3TB",
+    "from": "WG-7A2B4-C9D1E-3F5A6-B8C0D",
+    "to": "WG-1B9CE-8F12A-4D3E7-0C5B2",
     "payload": { "repoName": "demo" },
     "sentAt": 1720000000000
 }
@@ -59,7 +59,7 @@
 | `channel.close` | 双向 | `{ token }` | 用完即销 |
 | `sync.pullRequest` | 双向 | `{ repoName, url, branch }` | 「请从我的通道拉一下」（push 用） |
 | `sync.pullResult` | 双向 | `{ ok, updated, message }` | 对端执行结果 |
-| `error` | 双向 | `{ code, message }` | 协议级错误，对端应断开连接 |
+| `error` | 双向 | `{ code, message }` | 这一条请求失败（连接可继续；握手/版本错才断开） |
 
 > 说明：`channel.open` / `channel.grant` 与 `sync.pullRequest` 在两端都可以用来表示方向，
 > 具体语义由谁先发决定 —— 谁需要数据，谁就发 `channel.open`。
@@ -126,7 +126,8 @@
 服务正忙时，任何请求都可以立刻得到 `error { code: "WG_SERVICE_BUSY" }`
 （同一时刻只处理一个请求，不排队，见 [service.md](service.md)）。
 
-发出 `error` 之后，发送方应关闭连接；接收方收到后应把 `code` 映射到本机的 `WgError`。
+收到 `error` 就把 `code` 映射成本机的 `WgError` 抛给调用方。普通请求失败**不强制断开**
+（同一连接可以接着用）；只有握手阶段的版本 / 身份错误才关连接。
 
 ## 版本演进
 

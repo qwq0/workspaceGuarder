@@ -46,7 +46,7 @@
 | --- | --- | --- | --- |
 | `deviceAlias` | string | 主机名 | 空字符串会回落到主机名 |
 | `listenPort` | number | 47811 | 1..65535 |
-| `serviceEnabled` | boolean | true | 常驻服务总开关（见 [service.md](service.md)） |
+| `serviceEnabled` | boolean | true | 常驻服务总开关：false 时 `serve` / `service install` 拒绝（`WG_SERVICE_DISABLED`） |
 | `listenIpv4` | boolean | true | 是否监听 IPv4 |
 | `listenIpv6` | boolean | true | 是否监听 IPv6；与 `listenIpv4` 不能同时为 false |
 | `allowExternal` | boolean | false | false 时只接受局域网来源；true 才放行其它地址 |
@@ -66,7 +66,7 @@
 
 ```json
 {
-    "fingerprint": "WG-7K2M4-QXA9R-3TFVE-8NZBD",
+    "fingerprint": "WG-7A2B4-C9D1E-3F5A6-B8C0D",
     "publicKey": "-----BEGIN PUBLIC KEY-----\n…\n-----END PUBLIC KEY-----\n",
     "deviceId": "3f9a1c27",
     "createdAt": "2025-01-02T03:04:05.000Z"
@@ -83,7 +83,7 @@
 {
     "peers": [
         {
-            "fingerprint": "WG-1P9SD-8VH2C-4KM7Q-ZX3TB",
+            "fingerprint": "WG-1B9CE-8F12A-4D3E7-0C5B2",
             "publicKey": "-----BEGIN PUBLIC KEY-----\n…",
             "alias": "台式机",
             "pairedAt": "2025-01-02T03:10:00.000Z",
@@ -122,11 +122,10 @@
 | --- | --- | --- |
 | `service.sock` | 常驻服务的 IPC socket（Linux/macOS，权限 0600） | 服务退出后删 |
 | `service.port` | Windows 回落方案：IPC 端口号 | 服务退出后删 |
-| `service.pid` | 常驻服务进程号，用来做单实例检查 | 服务退出后删 |
-| `channels.json` | 通道签发表的镜像（仅调试用） | 可以 |
+| `service.pid` | 常驻服务进程号（单实例靠 IPC 端点是否有人在听来判断） | 服务退出后删 |
 | `*.log` | 调试日志；launchd 方式会写 `serve.log` / `serve.err.log` | 可以 |
 
-通道授权本身**只在内存中**存在，`run/` 里只是方便排查的副本。
+通道授权本身**只在内存中**存在，不落盘。
 
 ## 迁移与备份
 

@@ -56,7 +56,8 @@
    `info/refs?service=git-receive-pack`、`git-receive-pack` 一律 403；
 2. **令牌层面**：token 绑定 `peerFingerprint`、`repoName`、`expiresAt`，
    校验失败即 403，用完即销；
-3. **网络层面**：只监听回环地址 `127.0.0.1`，局域网里的其它主机直接扫不到；
+3. **网络层面**：通道开在本机网卡上（临时随机端口，用完即关），来源过滤与主服务一致
+   （默认只收局域网来源）；没有令牌的请求一律 403；
 4. **文件系统层面**：仓库只能通过 `git upload-pack <仓库路径>` 被访问，不能任意读文件。
 
 > 只有「数据提供方」需要开通道；需要数据的一方只会读到数据，永远改不到对方仓库。
@@ -97,11 +98,11 @@
 - push 的接收方是被动方：对端如果工作区脏，会拒绝执行，本项目不做强制覆盖；
 - 配对完成后如果私钥泄露，只能 `peers remove` 后重新配对。
 
-## 自查清单（实现阶段用）
+## 自查清单（已按实现核对）
 
-- [ ] 通道端点在未带 token / token 过期 / token 属于别的对端时都返回 403
-- [ ] `POST .../git-receive-pack` 返回 403，且日志里有记录
-- [ ] `assertMessage()` 拒绝未知 type
-- [ ] 握手时指纹不在 peers 列表 → 断开
-- [ ] 配对任一步失败后 `peers.json` 未变化
-- [ ] 日志中搜索不到 `BEGIN PRIVATE KEY`
+- [x] 通道端点在未带 token / token 过期 / token 属于别的对端时都返回 403
+- [x] `POST .../git-receive-pack` 返回 403，且日志里有记录
+- [x] `assertMessage()` 拒绝未知 type
+- [x] 未配对的设备只能发 `pair.begin`，其它消息回 `WG_PEER_NOT_PAIRED`（握手不断，配对需要未配对连接）
+- [x] 配对任一步失败后 `peers.json` 未变化
+- [x] 日志中搜索不到 `BEGIN PRIVATE KEY`

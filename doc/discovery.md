@@ -84,6 +84,6 @@ TXT 记录的键与含义：
 
 `config.json` 里相关字段：
 
-- `mdnsEnabled`：`false` 时只广播不浏览（或完全关闭，视实现）；
+- `mdnsEnabled`：`false` 时**完全关闭**广播与浏览（`DiscoveryService.start()` 直接返回 false）；
 - `mdnsServiceType`：默认 `_wsguarder._tcp`，格式必须是 `_名称._tcp` 或 `_名称._udp`；
 - `listenPort`：广播里带的端口。

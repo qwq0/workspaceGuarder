@@ -68,6 +68,11 @@ export const serveCommand =
         {
             throw new WgError(ErrorCode.CONFIG_INVALID, "listenIpv4 与 listenIpv6 至少要启用一个");
         }
+        if (config.serviceEnabled === false)
+        {
+            throw new WgError(ErrorCode.SERVICE_DISABLED, "配置里 serviceEnabled=false：常驻服务被禁用（改 config.json 后再试）");
+        }
+
         const endpoint = ipcEndpointOf(context.paths);
         if (await isServiceRunning(endpoint))
         {

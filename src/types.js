@@ -10,7 +10,7 @@
  */
 
 /**
- * 设备指纹，格式化后的字符串，形如 `WG-7K2M4-QXA9R-3TFVE-8NZBD`。
+ * 设备指纹，格式化后的字符串，形如 `WG-7A2B4-C9D1E-3F5A6-B8C0D`。
  * 指纹由设备公钥派生，不可更改，用于识别设备。
  *
  * @typedef {string} Fingerprint
@@ -74,7 +74,7 @@
  * @property {string} repoName 被开放的仓库名
  * @property {"read-only"} mode 通道模式，当前只有只读
  * @property {Fingerprint} peerFingerprint 通道面向的对端指纹
- * @property {string} url 本机回环上的 Git 访问地址，如 http://127.0.0.1:47811/ch/<token>
+ * @property {string} url 对端可访问的 Git 地址（用对端连进来时的本地地址拼，临时随机端口）
  * @property {number} issuedAt 签发时间戳（毫秒）
  * @property {number} expiresAt 过期时间戳（毫秒）
  */

@@ -19,7 +19,7 @@
 | 服务层：identity / discovery / pairing / transport / repos / sync | ✅ 已实现（v0.2） |
 | `service/`：统一入口 `kernel.dispatch`、`invoke`（含 `--client-only` 断言）、IPC、ServiceHost（串行 + 状态） | ✅ 已实现（v0.2） |
 | `transport/tls.js`：Ed25519 自签证书 + mTLS 选项（`@peculiar/x509`） | ✅ 已实现（v0.2） |
-| CLI：入口、路由、帮助、交互（needs / answers 两阶段）、10 个命令（含 `serve`） | ✅ 已实现 |
+| CLI：入口、路由、帮助、交互（needs / answers 两阶段）、11 个命令（含 `serve` / `service`） | ✅ 已实现 |
 | 文档 17 篇（含 service.md） | ✅ |
 | 阶段 1~8（身份 / 发现 / TLS 会话 / 常驻服务与 IPC / 配对 / 托管 / 只读通道 / pull・push） | ✅ 已跑通端到端 |
 | 阶段 9：系统服务注册、`--peer` 手动地址、`--json` 收尾、测试与 CI | ✅ 完成 |
@@ -49,7 +49,7 @@
 - [x] **强制 mTLS**：两边都验对方证书；证书公钥指纹 == `peers.json` 里的指纹才继续
 - [x] 来源地址过滤：默认只收局域网（私有网段 + link-local + 回环），`allowExternal` 放行
 - [x] `transport/session.js`：`connectSession` / `listenSessions` / `Session.handshake`
-- [x] `Session.send/request/messages/close`（请求-应答用 id 配对）
+- [x] `Session.send/request/messages/close`（串行：发完请求就读下一条应答，没有 id 配对表）
 - [x] 握手：指纹必须已配对 / 版本匹配 / challenge 验签
 - [x] 回环自连测试（`127.0.0.1` 与 `::1`）
 
@@ -69,7 +69,7 @@
 ### 阶段 5：配对
 
 - [x] `PairingService.listCandidates/begin/accept`
-- [x] `submitLocalShortHash` / `acceptPublicKey`（指纹 + 短哈希 + 公钥格式三重校验）
+- [x] `submitLocalShortHash` / `acceptPending` / `finishPairing`（指纹 + 短哈希 + 验签三重校验）
 - [x] `complete`（挑战验签 → 写 peers.json）
 - [x] `abort` 清理状态
 - [x] `wguard pair` 交互、`wguard peers`
@@ -93,7 +93,7 @@
 - [x] `PullService.queryCandidates/pullFromCandidate/pull`
 - [x] `PushService.queryCandidates/pushToCandidate/push`
 - [x] 顺序询问（逐个设备，不并发）+ 单个失败不影响整体
-- [x] CLI 的候选列表选择（`prompt.chooseOne`）接进 `choose` 回调
+- [x] 多候选选择走两阶段（`AMBIGUOUS_PEER` → `needs` → `answers`），CLI 用 `prompt.chooseOne` 提问
 
 ### 阶段 9：打磨
 

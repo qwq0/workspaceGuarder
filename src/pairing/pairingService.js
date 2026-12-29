@@ -556,16 +556,21 @@ export class PairingService
     {
         const pending = this.pending.get(fingerprint) ?? null;
         const active = this.active.get(fingerprint) ?? null;
-        const publicKeyPem = active !== null
-            ? active.session.peerPublicKeyPem
+        const session = active !== null ? active.session : (pending !== null ? pending.session : null);
+        const publicKeyPem = session !== null
+            ? session.peerPublicKeyPem
             : (pending !== null ? pending.peerPublicKeyPem : "");
+
+        // 别名优先用握手时对方自报的：--peer 配对时 device.alias 只是指纹，不能当别名
+        const handshakeAlias = session !== null && session.peerInfo !== null ? session.peerInfo.alias : "";
+        const finalAlias = handshakeAlias.length > 0 ? handshakeAlias : alias;
 
         /** @type {PairedDevice} */
         const record =
         {
             fingerprint,
             publicKey: publicKeyPem,
-            alias: alias.length > 0 ? alias : fingerprint,
+            alias: finalAlias.length > 0 ? finalAlias : fingerprint,
             pairedAt: new Date().toISOString()
         };
 

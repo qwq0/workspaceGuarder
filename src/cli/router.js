@@ -21,6 +21,7 @@ import { commands } from "./commands/index.js";
 import { renderCommandHelp, renderGlobalHelp, renderVersion } from "./help.js";
 import { askConfirm, askLine, chooseOne, closePrompts } from "./prompt.js";
 import { invoke } from "../service/serviceClient.js";
+import { ErrorCode, WgError } from "../core/errors.js";
 
 /**
  * @typedef {import("../types.js").ServiceRequest} ServiceRequest
@@ -59,6 +60,29 @@ export const ExitCode = Object.freeze(
  * @returns {Promise<number>} 进程退出码
  */
 export async function runCli(argv)
+{
+    try
+    {
+        return await runCliInner(argv);
+    }
+    catch (error)
+    {
+        // 兜底：交互被中断（stdin 结束）之类的意外，给一行错误，不要甩 Node 栈
+        closePrompts();
+        const code = error instanceof WgError ? error.code : ErrorCode.UNEXPECTED;
+        const message = error instanceof Error ? error.message : String(error);
+        writeError(message, code, false);
+        return ExitCode.FAILURE;
+    }
+}
+
+/**
+ * 真正干活的部分（外层 runCli 负责兜底异常）。
+ *
+ * @param {string[]} argv 不含 node 与脚本名的参数列表
+ * @returns {Promise<number>} 进程退出码
+ */
+async function runCliInner(argv)
 {
     const options = parseGlobalOptions(argv);
     const commandName = options.rest[0];

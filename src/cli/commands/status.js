@@ -45,7 +45,7 @@ export const statusCommand =
             ["别名", context.config.deviceAlias],
             ["已配对", `${paired.length} 台`],
             ["托管仓库", `${workspaces.length} 个`],
-            ["常驻服务", describeService(service)]
+            ["常驻服务", describeService(context, service)]
         ];
 
         if (service !== null)
@@ -75,13 +75,18 @@ export const statusCommand =
 /**
  * 描述常驻服务的一句话状态。
  *
+ * @param {import("../../types.js").AppContext} context 应用上下文（要看 serviceEnabled 配置）
  * @param {import("../../types.js").AppContext["service"]} service 常驻服务（可能为 null）
  * @returns {string} 状态文本
  */
-function describeService(service)
+function describeService(context, service)
 {
     if (service === null || service === undefined)
     {
+        if (context.config.serviceEnabled === false)
+        {
+            return "已禁用（serviceEnabled=false）";
+        }
         return "未运行（CLI 会自行处理每条命令）";
     }
     const status = service.describe("status");

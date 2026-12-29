@@ -58,6 +58,10 @@
 | `src/sync/peerSelector.js` | 候选分类与选择规则（纯函数，已实现） | 已实现 |
 | `src/sync/pullService.js` | pull 流程编排 | 已实现 |
 | `src/sync/pushService.js` | push 流程编排 | 已实现 |
+| `src/core/interactive.js` | 交互开关：常驻服务进程禁止读终端（forbidInteractive） | 已实现 |
+| `src/system/exec.js` | 系统服务模块的外部命令封装（可执行文件缺失作为结果返回） | 已实现 |
+| `src/cli/args.js` | 命令行参数解析（--flag / --name value / --no-xxx） | 已实现 |
+| `src/cli/endpoint.js` | `--peer host:port` 的解析（含 IPv6 方括号） | 已实现 |
 | `src/service/kernel.js` | **统一入口**：`dispatch(context, request)`，两条运行方式共用 | 已实现 |
 | `src/service/serviceClient.js` | CLI 侧 `invoke()`：有常驻服务走 IPC，没有就本地 dispatch | 已实现 |
 | `src/service/ipc.js` | 本地 IPC：Unix socket（Windows 回环端口）+ JSON Lines | 已实现 |

@@ -24,7 +24,7 @@
 | `wguard serve --ipv4 / --no-ipv4` | 临时覆盖 `config.listenIpv4` |
 | `wguard serve --ipv6 / --no-ipv6` | 临时覆盖 `config.listenIpv6` |
 | `wguard serve --allow-external` | 临时覆盖 `config.allowExternal` |
-| `config.serviceEnabled` | 总开关：`false` 时这些入口全部禁用，CLI 也不会自动拉起 |
+| `config.serviceEnabled` | 总开关：`false` 时 `wguard serve` 与 `wguard service install` 都拒绝（`WG_SERVICE_DISABLED`），`wguard status` 显示「已禁用」 |
 
 **独立开关的含义**：常驻服务可以单独启停，不影响只读写本机数据的命令
 （`identity` / `host add|list|remove` / `status` 的一部分）。

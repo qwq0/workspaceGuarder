@@ -193,7 +193,7 @@ wguard status
 ```
 # 设备 A
 $ wguard init
-已生成本机身份：WG-7K2M4-QXA9R-3TFVE-8NZBD
+已生成本机身份：WG-7A2B4-C9D1E-3F5A6-B8C0D
 
 # 设备 A
 $ wguard host add ~/code/demo
@@ -202,17 +202,17 @@ $ wguard host add ~/code/demo
 # 设备 B
 $ wguard discover
 别名        指纹                            地址              状态
-笔记本      WG-7K2M4-QXA9R-3TFVE-8NZBD      192.168.1.20:47811 new
+笔记本      WG-7A2B4-C9D1E-3F5A6-B8C0D      192.168.1.20:47811 new
 
 $ wguard pair
-? 选择设备：1) 笔记本 WG-7K2M4-…
+? 选择设备：1) 笔记本 WG-7A2B4-…
 我的短哈希：A1B2C3D4（60 秒内有效）
 ? 输入对方屏幕上的短哈希：9F8E7D6C
 … 配对完成
 
 # 设备 B
 $ wguard pull demo
-来自 笔记本(WG-7K2M4-…)：已更新 12 个文件
+来自 笔记本(WG-7A2B4-…)：已更新 12 个文件
 ```
 
 > 上面的输出取自真实实现；个别文案可能随版本微调。

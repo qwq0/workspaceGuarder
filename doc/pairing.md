@@ -84,7 +84,7 @@ A（发起方）                                          B（应答方）
 
 ```json
 {
-    "fingerprint": "WG-7K2M4-QXA9R-3TFVE-8NZBD",
+    "fingerprint": "WG-7A2B4-C9D1E-3F5A6-B8C0D",
     "publicKey": "-----BEGIN PUBLIC KEY-----\n…\n-----END PUBLIC KEY-----\n",
     "alias": "笔记本",
     "pairedAt": "2025-01-02T03:04:05.000Z"
