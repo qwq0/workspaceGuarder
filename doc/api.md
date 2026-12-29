@@ -12,7 +12,7 @@ import
     classifyCandidates,
     ErrorCode
 }
-from "workspaceGuarder";   // 或直接 import "./src/index.js"
+from "workspace-guarder";   // 或直接 import "./src/index.js"
 ```
 
 ## 上下文

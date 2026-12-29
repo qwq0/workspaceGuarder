@@ -46,9 +46,8 @@ const defaults =
 - 每个文件顶部写 `// @ts-check`，让编辑器与 `tsc` 一起检查；
 - 一个文件一个主要职责，文件名用小驼峰（`workspaceRegistry.js`）。
 
-> 包名说明：`package.json` 的 `name` 按项目要求写作 `workspaceGuarder`（含大写字母）。
-> npm 对公开发布的新包不允许含大写，但本项目 `private: true`、不发布，本地使用不受影响；
-> 目录名、文档里的项目名统一都用 `workspaceGuarder`。
+> 包名说明：npm 包名是 `workspace-guarder`（全小写 + 连字符，发布用）；
+> 目录名、文档里的项目名仍写 `workspaceGuarder`；命令名是 `wguard`。
 
 ## 类型与 JSDoc
 

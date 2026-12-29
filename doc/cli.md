@@ -1,6 +1,6 @@
 # 命令行参考
 
-可执行名：`wguard`（`package.json` 的 `bin` 同时注册了 `workspaceguarder` 别名）。
+可执行名：`wguard`（`package.json` 的 `bin` 同时注册了 `workspace-guarder` 别名）。
 没装到 PATH 时等价写法是 `node ./src/cli/main.js …`。
 
 ## 全局参数

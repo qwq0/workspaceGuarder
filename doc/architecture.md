@@ -170,6 +170,31 @@ push 的数据流与之镜像对称，只是 `git pull` 发生在对端，见 [p
 
 ## 目录约定
 
+```
+workspaceGuarder/
+├── package.json            包配置（type: module，bin: wguard）
+├── jsconfig.json           JSDoc 类型检查配置（checkJs + strict）
+├── README.md               项目首页（功能、安全、快速开始）
+├── doc/                    全部文档，入口 doc/README.md
+├── test/                   node:test 测试（单元 + 回环集成）
+├── .github/workflows/      CI（typecheck + npm test，Node 20/22/24）
+└── src/
+    ├── index.js            库入口：对外导出全部公共 API
+    ├── types.js            集中 JSDoc 类型定义（无运行时代码）
+    ├── core/               基础设施：错误、日志、配置、上下文装配、交互开关
+    ├── storage/            数据目录路径、JSON 原子读写
+    ├── identity/           密钥、指纹、短哈希（时间因子）、身份服务
+    ├── discovery/          mDNS 广播/浏览、设备注册表、发现服务
+    ├── protocol/           消息类型常量、消息信封、JSON Lines 分帧
+    ├── transport/          会话（握手/收发）、只读通道服务、TLS 证书与 mTLS、来源过滤
+    ├── pairing/            配对状态机
+    ├── repos/              托管仓库注册表、git 命令代执行
+    ├── sync/               pull / push 服务、候选选择规则
+    ├── service/            统一入口 kernel、本地 IPC、常驻服务主体、CLI 调用口
+    ├── system/             系统服务注册：systemd / launchd / 计划任务
+    └── cli/                命令行入口、路由、帮助、参数解析、交互、各命令
+```
+
 - `src/` 只放源码，禁止放文档、测试数据；
 - `doc/` 只放文档，一篇文档对应一个主题，不复制代码逻辑，只做解释与指向；
 - 新增模块时要同步更新本文件的模块清单与 [roadmap.md](roadmap.md) 的状态。
