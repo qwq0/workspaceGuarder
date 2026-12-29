@@ -33,17 +33,7 @@ npm install -g workspace-guarder
 
 ## 与Agent工具一起使用
 
-本仓库带了一个 agent 技能：[skills/workspace-guarder/SKILL.md](skills/workspace-guarder/SKILL.md)（配套的 `references/` 就在旁边）。
-它教 agent 怎么安装、怎么确认常驻服务在跑，以及本地同步时用 `wguard pull` / `wguard push` 代替 `git push`。
-
-把 `skills/workspace-guarder/` 整个目录放进 agent 的技能目录即可（目录名保持 `workspace-guarder`）：
-
-```bash
-cp -r skills/workspace-guarder <技能目录>/workspace-guarder
-```
-
-`npm install -g workspace-guarder` 的包里也带着这个技能：
-`$(npm root -g)/workspace-guarder/skills/workspace-guarder`。
+项目里带了一个易用的 skill：在支持 skill 的 agent 工具里说「安装这个 skill」，并把本仓库的链接贴给它即可。
 
 ## 项目文档
 
