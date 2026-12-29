@@ -24,7 +24,8 @@
     "scripts": {
         "start": "node ./src/cli/main.js",
         "wguard": "node ./src/cli/main.js",
-        "typecheck": "tsc -p ./jsconfig.json"
+        "typecheck": "tsc -p ./jsconfig.json",
+        "test": "node --test"
     },
     "dependencies": {
         "@peculiar/x509": "^1.14.2",

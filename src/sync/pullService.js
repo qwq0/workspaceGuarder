@@ -151,7 +151,7 @@ export class PullService
     /**
      * 向所有已配对且可达的设备询问，并从选中的那台拉取。
      *
-     * @param {{ repoName: string, peerFingerprint?: Fingerprint, branch?: string, choose?: (candidates: SyncCandidate[]) => Promise<SyncCandidate | null> }} request 请求参数
+     * @param {{ repoName: string, peerFingerprint?: Fingerprint, peerEndpoint?: { host: string, port: number }, branch?: string, choose?: (candidates: SyncCandidate[]) => Promise<SyncCandidate | null> }} request 请求参数
      * @returns {Promise<PullReport>} 报告
      * @throws {WgError} NO_PEER_HAS_REPO / AMBIGUOUS_PEER / GIT_FAILED 等
      */
@@ -167,7 +167,29 @@ export class PullService
 
         /** @type {SyncCandidate[]} */
         let candidates;
-        if (request.peerFingerprint !== undefined)
+        if (request.peerEndpoint !== undefined)
+        {
+            if (request.peerFingerprint === undefined)
+            {
+                throw new WgError(ErrorCode.USAGE, "用 --peer 时要同时给出对端指纹（--from）");
+            }
+            const paired = this.registry.findPaired(request.peerFingerprint);
+            if (paired === null)
+            {
+                throw new WgError(ErrorCode.PEER_NOT_PAIRED, "这台设备没有配对过");
+            }
+            candidates =
+            [
+                {
+                    fingerprint: request.peerFingerprint,
+                    alias: paired.alias,
+                    repoName: request.repoName,
+                    host: request.peerEndpoint.host,
+                    port: request.peerEndpoint.port
+                }
+            ];
+        }
+        else if (request.peerFingerprint !== undefined)
         {
             const paired = this.registry.findPaired(request.peerFingerprint);
             if (paired === null)

@@ -258,9 +258,10 @@ export function renderResult(result, asJson)
 
     if (asJson)
     {
-        if (result.data !== undefined)
+        if (result.error === undefined)
         {
-            process.stdout.write(`${JSON.stringify({ ok: result.exitCode === 0, data: result.data }, null, 4)}\n`);
+            const payload = result.data === undefined ? { ok: true } : { ok: true, data: result.data };
+            process.stdout.write(`${JSON.stringify(payload, null, 4)}\n`);
         }
         return;
     }

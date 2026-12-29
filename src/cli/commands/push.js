@@ -4,6 +4,7 @@
  */
 
 import { parseCommandArgs } from "../args.js";
+import { parseHostPort } from "../endpoint.js";
 import { ErrorCode, WgError } from "../../core/errors.js";
 
 /** @type {import("./index.js").CliCommand} */
@@ -25,6 +26,7 @@ export const pushCommand =
     [
         { flag: "<仓库名>", description: "要推送的仓库名（托管时登记的名字）" },
         { flag: "--to <指纹>", description: "直接指定对端，跳过询问与选择" },
+        { flag: "--peer <host:port>", description: "手动指定对端地址（mDNS 看不到时，要配合 --to）" },
         { flag: "--branch <分支>", description: "分支名，默认取当前分支" }
     ],
     /**
@@ -35,7 +37,7 @@ export const pushCommand =
      */
     async run(context, args, global)
     {
-        const parsed = parseCommandArgs(args, { values: ["to", "branch"] });
+        const parsed = parseCommandArgs(args, { values: ["to", "branch", "peer"] });
         const repoName = parsed.positionals[0];
 
         if (repoName === undefined)
@@ -47,6 +49,7 @@ export const pushCommand =
         const answers = global.answers ?? {};
         const peerFingerprint = parsed.values.to
             ?? (typeof answers.peer === "string" ? answers.peer : undefined);
+        const peerEndpoint = parsed.values.peer === undefined ? undefined : parseHostPort(parsed.values.peer);
 
         try
         {
@@ -54,6 +57,7 @@ export const pushCommand =
                 {
                     repoName,
                     peerFingerprint,
+                    peerEndpoint,
                     branch: parsed.values.branch
                 }
             );

@@ -11,6 +11,7 @@
  */
 
 import { parseCommandArgs } from "../args.js";
+import { parseHostPort } from "../endpoint.js";
 import { ErrorCode, WgError } from "../../core/errors.js";
 
 /** @type {import("./index.js").CliCommand} */
@@ -34,7 +35,8 @@ export const pairCommand =
     [
         { flag: "--device <指纹>", description: "直接指定对方指纹（跳过选择列表）" },
         { flag: "--hash <短哈希>", description: "直接提供对方的 8 位短哈希（跳过交互输入）" },
-        { flag: "--yes", description: "收到配对请求时直接确认（不询问）" }
+        { flag: "--yes", description: "收到配对请求时直接确认（不询问）" },
+        { flag: "--peer <host:port>", description: "手动指定对方地址（mDNS 看不到时，要配合 --device）" }
     ],
     /**
      * @param {import("../../types.js").AppContext} context 应用上下文
@@ -44,7 +46,7 @@ export const pairCommand =
      */
     async run(context, args, global)
     {
-        const parsed = parseCommandArgs(args, { flags: ["yes"], values: ["device", "hash"] });
+        const parsed = parseCommandArgs(args, { flags: ["yes"], values: ["device", "hash", "peer"] });
         const answers = { ...(global.answers ?? {}) };
 
         if (parsed.values.hash !== undefined)
@@ -67,7 +69,8 @@ export const pairCommand =
         {
             return await handleIncoming(context, pending, answers);
         }
-        return await beginOutgoing(context, answers);
+        const peerEndpoint = parsed.values.peer === undefined ? undefined : parseHostPort(parsed.values.peer);
+        return await beginOutgoing(context, answers, peerEndpoint);
     }
 };
 
@@ -145,9 +148,10 @@ async function handleIncoming(context, pending, answers)
  *
  * @param {import("../../types.js").AppContext} context 应用上下文
  * @param {Record<string, unknown>} answers 已有答案
+ * @param {{ host: string, port: number } | undefined} peerEndpoint 手动指定的对端地址
  * @returns {Promise<import("../../types.js").CommandResult>} 命令结果
  */
-async function beginOutgoing(context, answers)
+async function beginOutgoing(context, answers, peerEndpoint)
 {
     /** @type {string} */
     let target = typeof answers.target === "string" ? answers.target : "";
@@ -196,7 +200,7 @@ async function beginOutgoing(context, answers)
 
     if (context.pairing.getState(target) !== "active")
     {
-        await context.pairing.begin(target);
+        await context.pairing.begin(target, peerEndpoint);
     }
 
     if (typeof answers.peerHash !== "string")

@@ -82,7 +82,7 @@ wguard discover [--timeout <秒>]
 ## pair
 
 ```
-wguard pair [--device <指纹>] [--hash <短哈希>]
+wguard pair [--device <指纹>] [--hash <短哈希>] [--peer <host:port>]
 ```
 
 交互流程（两边都要跑）：
@@ -92,7 +92,8 @@ wguard pair [--device <指纹>] [--hash <短哈希>]
 3. 输入对方屏幕上显示的短哈希；
 4. 等待对端确认；双方都确认后完成配对，打印对端指纹与别名。
 
-`--device` 跳过候选列表，`--hash` 跳过短哈希输入，`--yes` 收到请求时直接确认（脚本化用途）。
+`--device` 跳过候选列表，`--hash` 跳过短哈希输入，`--yes` 收到请求时直接确认（脚本化用途）；
+`--peer host:port` 手动指定对方地址（mDNS 看不到或跨网段时用，要配合 `--device`）。
 
 ## peers
 
@@ -146,6 +147,7 @@ wguard pull <仓库名> [--from <指纹>] [--branch <分支>]
 ```
 
 行为：询问所有已配对且可达的设备 → 0 报错、1 直接用、多个弹列表让你选 → 对端开只读通道 → 本机 `git pull`。
+`--peer host:port` 手动指定对端地址（mDNS 不可用时；要配合 `--from`）。
 
 ## push
 
@@ -153,7 +155,8 @@ wguard pull <仓库名> [--from <指纹>] [--branch <分支>]
 wguard push <仓库名> [--to <指纹>] [--branch <分支>]
 ```
 
-行为：同上筛选对端 → 本机开只读通道 → 请对方执行 `git pull`。详见 [push.md](push.md)。
+行为：同上筛选对端 → 本机开只读通道 → 请对方执行 `git pull`。
+`--peer host:port` 手动指定对端地址（要配合 `--to`）。详见 [push.md](push.md)。
 
 ## status
 
@@ -165,6 +168,13 @@ wguard status
 
 常驻服务的实时状态只显示三样：**是否忙**、**正在请求哪个项目**、**最近一次请求**
 （`{ busy, currentRepo, lastRequest }`，见 [service.md](service.md)）。
+
+## JSON 模式（`--json`）
+
+- 成功：stdout 输出 `{"ok": true, "data": …}`；命令没有 data 时只有 `{"ok": true}`；
+- 失败：stderr 输出 `{"ok": false, "error": {"code": "WG_…", "message": "…"}}`，退出码与非 JSON 模式一致；
+- `--json` 下不能交互：命令需要提问（`needs`）时直接报 `WG_USAGE`，请改用参数把答案给全
+  （例如 `--from`、`--hash`、`--yes`、`--peer`）。
 
 ## 退出码
 

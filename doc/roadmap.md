@@ -22,7 +22,7 @@
 | CLI：入口、路由、帮助、交互（needs / answers 两阶段）、10 个命令（含 `serve`） | ✅ 已实现 |
 | 文档 17 篇（含 service.md） | ✅ |
 | 阶段 1~8（身份 / 发现 / TLS 会话 / 常驻服务与 IPC / 配对 / 托管 / 只读通道 / pull・push） | ✅ 已跑通端到端 |
-| 阶段 9：系统服务注册 ✅；`--peer` 手动地址、`--json` 收尾、测试与 CI ⬜ 待做 | 🟡 部分完成 |
+| 阶段 9：系统服务注册、`--peer` 手动地址、`--json` 收尾、测试与 CI | ✅ 完成 |
 
 ## 实现顺序（阶段 1~8 已完成，阶段 9 待做）
 
@@ -100,9 +100,9 @@
 - [x] 系统后台服务注册：`wguard service install | uninstall | status`（Linux systemd 用户服务、macOS launchd、Windows 计划任务；`--dry-run` 预演）
 - [x] ~~`wguard serve --daemon`~~：不做（后台常驻改用系统服务）
 - [x] ~~systemd / launchd 模板~~：由 `wguard service` 直接生成并加载，不再单独提供模板文件
-- [ ] 手动指定对端 `--peer host:port`（mDNS 不可用或跨网段时）
-- [ ] `--json` 输出、错误文案统一
-- [ ] 测试与 CI
+- [x] 手动指定对端 `--peer host:port`（`pair` 配 `--device`、`pull` 配 `--from`、`push` 配 `--to`）
+- [x] `--json` 输出（成功 `{"ok":true,"data":…}` / 失败 stderr `{"ok":false,"error":…}`；交互模式下报 `WG_USAGE`）
+- [x] 测试（`node:test`，`test/*.test.js` 53 个用例，`npm test`）+ CI（`.github/workflows/ci.yml`，Node 20/22/24）
 
 ## 已确定的决策
 

@@ -85,6 +85,13 @@ const defaults =
 - 骨架里的方法写清楚**将来要做什么**（这是后续实现的说明书）；
 - 改了行为就改文档：`doc/` 下对应主题的 `.md` 与代码里的 JSDoc 要同步。
 
+## 测试
+
+- 用 Node 自带的 `node:test` + `node:assert/strict`，不引第三方测试框架；
+- 用例放 `test/<主题>.test.js`（`npm test` 等价于 `node --test`）；
+- 能测纯函数就测纯函数；需要网络的（mDNS）不测，回环（TLS / IPC / ServiceHost）可以测；
+- 测试文件也过 `tsc`（`jsconfig.json` 的 include 里有 `test/**/*.js`）。
+
 ## 依赖
 
 - 运行时依赖只允许必要的最小集合（当前只有 `bonjour-service`）；

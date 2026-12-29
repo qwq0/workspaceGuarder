@@ -569,8 +569,11 @@ export async function listenSessions(options)
         );
     });
 
+    const address = server.address();
+    const actualPort = typeof address === "object" && address !== null ? address.port : options.port;
+
     return {
-        port: options.port,
+        port: actualPort,
         host: options.host,
         close: () => new Promise((resolve) => server.close(() => resolve()))
     };

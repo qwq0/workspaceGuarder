@@ -152,10 +152,11 @@ export class PairingService
      * 向指定指纹的设备发起配对：连上它、发 pair.begin、拿到它的 challenge。
      *
      * @param {Fingerprint} fingerprint 对方指纹（用户从候选列表中选定）
+     * @param {{ host: string, port: number }} [endpoint] 直接给的地址（mDNS 看不到时用 --peer）
      * @returns {Promise<{ fingerprint: Fingerprint, alias: string }>} 对端信息（接着要输入对方短哈希）
      * @throws {WgError} 设备不在局域网 / 已配对 / 连不上
      */
-    async begin(fingerprint)
+    async begin(fingerprint, endpoint)
     {
         if (!isValidFingerprint(fingerprint))
         {
@@ -170,7 +171,26 @@ export class PairingService
             throw new WgError(ErrorCode.PAIRING_ALREADY_PAIRED, "已经有一个进行中的配对");
         }
 
-        const device = await this.discovery.findDevice(fingerprint);
+        /** @type {DeviceDescriptor | null} */
+        let device = null;
+        if (endpoint !== undefined)
+        {
+            device =
+            {
+                fingerprint,
+                instanceName: "",
+                alias: fingerprint,
+                host: endpoint.host,
+                port: endpoint.port,
+                protocolVersion: this.config.protocolVersion,
+                seenAt: Date.now(),
+                paired: false
+            };
+        }
+        else
+        {
+            device = await this.discovery.findDevice(fingerprint);
+        }
         if (device === null)
         {
             throw new WgError(ErrorCode.PEER_UNREACHABLE, "没有在局域网里看到这台设备（先 wguard discover 看看）");

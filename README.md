@@ -3,7 +3,8 @@
 局域网内的多设备工作区守护者：让同一份 Git 仓库在多台设备之间**只读地**互相拉取。
 
 > 状态：**v0.2**。阶段 1~8 已实现并跑通端到端（身份、mDNS 发现、TLS 会话、常驻服务 + IPC、
-> 配对、托管工作区、只读通道、pull / push、系统服务注册）。剩余：`--peer` 手动地址、`--json` 收尾、测试与 CI。
+> 配对、托管工作区、只读通道、pull / push、系统服务注册、`--peer` 手动地址、测试与 CI）。
+> 阶段 1~9 全部完成，进度见 [doc/roadmap.md](doc/roadmap.md)。
 > 进度见 [doc/roadmap.md](doc/roadmap.md)。
 
 ## 它做什么
@@ -30,6 +31,7 @@ npm install                 # 安装 bonjour-service、@peculiar/x509、typescri
 node ./src/cli/main.js --help
 node ./src/cli/main.js pull --help
 npm run typecheck           # 用 tsc --noEmit 检查 JSDoc 类型（不是 lint）
+npm test                    # node:test，跑 test/*.test.js
 ```
 
 想直接用 `wguard` 命令，可执行 `npm link`（或在 shell 里给 `src/cli/main.js` 建一个别名）。
@@ -42,6 +44,8 @@ workspaceGuarder/
 ├── jsconfig.json           JSDoc 类型检查配置（checkJs + strict）
 ├── README.md               本文件
 ├── doc/                    全部文档，入口 doc/README.md
+├── test/                   node:test 测试（单元 + 回环集成）
+├── .github/workflows/      CI（typecheck + npm test，Node 20/22/24）
 └── src/
     ├── index.js            库入口：对外导出全部公共 API
     ├── types.js            集中 JSDoc 类型定义（无运行时代码）
