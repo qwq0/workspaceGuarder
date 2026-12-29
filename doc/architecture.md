@@ -177,6 +177,7 @@ workspaceGuarder/
 ├── README.md               项目首页（功能、安全、快速开始）
 ├── doc/                    全部文档，入口 doc/README.md
 ├── test/                   node:test 测试（单元 + 回环集成）
+├── skills/                 Kelivo 技能：skills/workspace-guarder/（教其它 agent 用本项目）
 ├── .github/workflows/      CI（typecheck + npm test，Node 20/22/24）
 └── src/
     ├── index.js            库入口：对外导出全部公共 API
