@@ -42,7 +42,7 @@
 | [data.md](data.md) | 数据目录、配置文件字段、文件权限 |
 | [api.md](api.md) | 作为库使用时的编程接口 |
 | [conventions.md](conventions.md) | 代码风格、JSDoc 类型约定、命名约定 |
-| [roadmap.md](roadmap.md) | 已完成的骨架、待实现清单、未决问题 |
+| [roadmap.md](roadmap.md) | 状态总览、待实现清单、决策记录、未决问题 |
 
 ## 一句话版本
 

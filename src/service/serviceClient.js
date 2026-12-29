@@ -9,7 +9,7 @@
  *
  * 无论哪条路，返回的都是同一种 CommandResult，渲染只在一处做（cli/router.js）。
  *
- * 状态：骨架。invoke 的「本地自行处理」分支已通，IPC 分支待 ipc.js 实现后接上。
+ * 两条分支都已接上：有常驻服务走 IPC，没有就本进程 dispatch（`--client-only` 时禁止降级）。
  */
 
 import { createAppContext } from "../core/context.js";

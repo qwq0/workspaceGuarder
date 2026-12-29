@@ -1,25 +1,28 @@
 # 路线图与状态
 
-## 本轮已完成（v0.1 骨架）
+## 状态总览
+
+> v0.1 只搭了骨架（各处抛 `NotImplementedError`）；v0.2 把阶段 1~8 全部实现后，
+> 下表的状态已按现状更新。现在 `NotImplementedError` 只剩定义与处理（没人再抛）。
 
 | 项目 | 状态 |
 | --- | --- |
 | 目录结构：`src/` 全源码、`doc/` 全文档 | ✅ |
 | `package.json`（ESM、bin、scripts）、`jsconfig.json`、`.editorconfig` | ✅ |
-| JSDoc 类型集中定义（`src/types.js`） | ✅ |
+| JSDoc 类型集中定义（`src/types.js`） | ✅ 已实现 |
 | 错误类型与错误码表 | ✅ 已实现 |
 | 日志器、配置读写、上下文装配 | ✅ 已实现 |
 | 数据目录路径、JSON 原子读写 | ✅ 已实现 |
-| 密钥生成、指纹、短哈希（含时间窗） | ✅ 已实现（纯函数） |
+| 密钥生成、指纹、短哈希（含时间窗） | ✅ 已实现 |
 | 消息信封与 JSON Lines 分帧 | ✅ 已实现 |
-| 候选选择规则（0/1/多） | ✅ 已实现（纯函数） |
-| CLI：入口、路由、帮助、交互、10 个命令元数据（含 `serve`） | ✅ 已实现（命令体为桩） |
-| `service/`：统一入口 `kernel.dispatch`、`invoke`（含 `--client-only` 断言）、IPC 端点选择、ServiceHost 骨架 + 串行状态字段 | ✅ 入口与调用口已实现，IPC/服务主体为骨架 |
-| `transport/tls.js`：Ed25519 自签证书 + mTLS 选项（用 `@peculiar/x509`） | 🟡 骨架（已实测方案可行） |
-| 服务层：identity / discovery / pairing / transport / repos / sync | 🟡 骨架（类型 + 文档 + 抛 NotImplemented） |
+| 候选选择规则（0/1/多） | ✅ 已实现 |
+| 服务层：identity / discovery / pairing / transport / repos / sync | ✅ 已实现（v0.2） |
+| `service/`：统一入口 `kernel.dispatch`、`invoke`（含 `--client-only` 断言）、IPC、ServiceHost（串行 + 状态） | ✅ 已实现（v0.2） |
+| `transport/tls.js`：Ed25519 自签证书 + mTLS 选项（`@peculiar/x509`） | ✅ 已实现（v0.2） |
+| CLI：入口、路由、帮助、交互（needs / answers 两阶段）、10 个命令（含 `serve`） | ✅ 已实现 |
 | 文档 17 篇（含 service.md） | ✅ |
-| **v0.2：阶段 1~8 全部实现**（身份 / 发现 / TLS 会话 / 常驻服务与 IPC / 配对 / 托管 / 只读通道 / pull・push） | ✅ 已跑通端到端 |
-| 阶段 9（--daemon、systemd 模板、--peer 手动地址、测试与 CI） | ⬜ 待做 |
+| 阶段 1~8（身份 / 发现 / TLS 会话 / 常驻服务与 IPC / 配对 / 托管 / 只读通道 / pull・push） | ✅ 已跑通端到端 |
+| 阶段 9（`--daemon`、systemd 模板、`--peer` 手动地址、测试与 CI） | ⬜ 待做 |
 
 ## 实现顺序（阶段 1~8 已完成，阶段 9 待做）
 

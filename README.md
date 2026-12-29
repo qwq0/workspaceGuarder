@@ -22,7 +22,7 @@
   `git pull`。本项目从不执行 `git push`，也从不开放 `receive-pack`。
 - **只读通道**：一次性令牌 + 绑定对方指纹 + 有存活时间，且只提供 `upload-pack`（fetch 一侧）。
 
-## 快速开始（骨架阶段）
+## 快速开始
 
 ```bash
 npm install                 # 安装 bonjour-service、@peculiar/x509、typescript、@types/node
