@@ -29,8 +29,11 @@ test("设备证书：自签 Ed25519，证书公钥 = 身份公钥，CN 是指纹
     const certKey = Buffer.from(x509.publicKey.export({ type: "spki", format: "der" }));
     assert.equal(computeFingerprint(certKey), fingerprint);
     assert.ok(x509.subject.includes(fingerprint));
-    // signatureAlgorithm 在 @types/node 22 里还没声明，这里强转一下
-    assert.equal(/** @type {any} */ (x509).signatureAlgorithm, "ED25519");
+    // 证书里的公钥与身份公钥是同一把 Ed25519 密钥
+    assert.equal(x509.publicKey.asymmetricKeyType, "ed25519");
+    // 自签：能用自身公钥验过签名（Ed25519）。
+    // 不用 X509Certificate.signatureAlgorithm：它 Node 24 才有，Node 20/22 上是 undefined。
+    assert.equal(x509.verify(x509.publicKey), true);
     assert.ok(Date.parse(certificate.notAfter) > Date.now());
 });
 
