@@ -61,6 +61,7 @@ wguard host list
 | 指定分支 | `--branch <分支>` | 默认取当前分支 |
 
 - 流程：向所有已配对且可达的设备问「谁托管了 repoName」→ 唯一自动、多台要选、一台都没有则报 `WG_NO_PEER_HAS_REPO`。
+- `<repoName>` 可省略：当前目录下直接有 `.git` 时用它（已托管直接用；没托管会问 `t` 托管 / `o` 仅本次 / `c` 取消）。**agent 非交互运行时要显式给 `<repoName>`，或先 `wguard host add .`。**
 - `--json` 时看 `data.updated` 判断是否真的同步到了新提交。
 - **不要**用 `git push` 把提交送到另一台设备（只读通道，receive-pack 一律 403）；也不要改对端文件。
 

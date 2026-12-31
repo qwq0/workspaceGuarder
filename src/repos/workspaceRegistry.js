@@ -175,6 +175,18 @@ export class WorkspaceRegistry
     }
 
     /**
+     * 按目录路径查找托管项（两侧都解析成绝对路径再比）。
+     *
+     * @param {string} dirPath 目录路径
+     * @returns {Promise<HostedWorkspace | null>} 托管项或 null
+     */
+    async findByPath(dirPath)
+    {
+        const absolute = path.resolve(dirPath);
+        return this.workspaces.find((item) => path.resolve(item.path) === absolute) ?? null;
+    }
+
+    /**
      * 判断本机是否托管了某个仓库。
      *
      * @param {string} repoName 仓库名

@@ -143,20 +143,30 @@ wguard service <install | uninstall | status> [--dry-run]
 ## pull
 
 ```
-wguard pull <仓库名> [--from <指纹>] [--branch <分支>]
+wguard pull [仓库名] [--from <指纹>] [--branch <分支>]
 ```
 
 行为：询问所有已配对且可达的设备 → 0 报错、1 直接用、多个弹列表让你选 → 对端开只读通道 → 本机 `git pull`。
 `--peer host:port` 手动指定对端地址（mDNS 不可用时；要配合 `--from`）。
 
+省略仓库名时用当前目录的 Git 仓库（只认当前目录下直接有 `.git`，不向上找父目录）：
+
+- 当前目录已托管 → 用那条记录里的仓库名（`wguard host add` 的 `--name` 可能和目录名不同）；
+- 当前目录没托管 → 问你要不要托管：`t` 托管 / `o` 仅本次执行（执行完立刻取消托管） / `c` 取消；
+- 同名仓库已托管在别的路径 → 直接报 `WG_WORKSPACE_EXISTS`；
+- 当前目录不是 Git 仓库 → 报 `WG_USAGE`（没给出仓库名，当前目录也不是 Git 仓库）。
+
+显式给了仓库名时以显式名为准；如果当前目录本身也是另一个 Git 仓库，会多打一行提示。
+
 ## push
 
 ```
-wguard push <仓库名> [--to <指纹>] [--branch <分支>]
+wguard push [仓库名] [--to <指纹>] [--branch <分支>]
 ```
 
 行为：同上筛选对端 → 本机开只读通道 → 请对方执行 `git pull`。
 `--peer host:port` 手动指定对端地址（要配合 `--to`）。详见 [push.md](push.md)。
+仓库名省略规则与 `pull` 相同。
 
 ## status
 

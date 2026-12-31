@@ -75,7 +75,7 @@
 | `src/cli/help.js` | 帮助文本渲染（读命令元数据） | 已实现 |
 | `src/cli/prompt.js` | readline 交互：提问/确认/单选 | 已实现 |
 | `src/cli/format.js` | 表格与键值列表渲染 | 已实现 |
-| `src/cli/commands/*.js` | 11 个命令（含 `serve` / `service`）的元数据与入口 | 已实现 |
+| `src/cli/commands/*.js` | 11 个命令（含 `serve` / `service`）的元数据与入口；`targetRepo.js` 是 pull/push 共用的「当前目录仓库」解析 | 已实现 |
 
 > v0.1 时这里标过一批「骨架」；v0.2 之后全部模块都已实现，所以只剩「已实现」一种状态。
 > 清单与阶段划分见 [roadmap.md](roadmap.md)。

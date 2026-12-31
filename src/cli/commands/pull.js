@@ -6,24 +6,29 @@
 import { parseCommandArgs } from "../args.js";
 import { parseHostPort } from "../endpoint.js";
 import { ErrorCode, WgError } from "../../core/errors.js";
+import { resolveTargetRepo } from "./targetRepo.js";
 
 /** @type {import("./index.js").CliCommand} */
 export const pullCommand =
 {
     name: "pull",
     summary: "从其它设备拉取同名仓库的提交",
-    usage: "wguard pull <仓库名> [--from <指纹>] [--branch <分支>]",
+    usage: "wguard pull [仓库名] [--from <指纹>] [--branch <分支>]",
     details:
     [
         "本机会询问所有已配对且可达的设备「是否托管了这个仓库」：",
         "  · 只有一台有  → 直接用它；",
         "  · 有多台都有  → 列出列表让你选；",
         "  · 一台都没有  → 报错退出。",
-        "选定后对方为这个仓库开一条一次性只读通道，本机用 git pull 从通道拉取。"
+        "选定后对方为这个仓库开一条一次性只读通道，本机用 git pull 从通道拉取。",
+        "",
+        "省略仓库名时用当前目录的 Git 仓库（要求当前目录下直接有 .git）：",
+        "  · 当前目录已托管  → 用托管的仓库名；",
+        "  · 未托管  → 问你要不要托管：t 托管 / o 仅本次执行 / c 取消。"
     ],
     options:
     [
-        { flag: "<仓库名>", description: "要拉取的仓库名（托管时登记的名字）" },
+        { flag: "[仓库名]", description: "要拉取的仓库名（托管时登记的名字）；省略时用当前目录的仓库" },
         { flag: "--from <指纹>", description: "直接指定对端，跳过询问与选择" },
         { flag: "--peer <host:port>", description: "手动指定对端地址（mDNS 看不到时，要配合 --from）" },
         { flag: "--branch <分支>", description: "分支名，默认取当前分支" }
@@ -37,12 +42,20 @@ export const pullCommand =
     async run(context, args, global)
     {
         const parsed = parseCommandArgs(args, { values: ["from", "branch", "peer"] });
-        const repoName = parsed.positionals[0];
 
-        if (repoName === undefined)
+        const target = await resolveTargetRepo(
+            context,
+            { repoName: parsed.positionals[0], answers: global.answers, commandName: "pull" }
+        );
+        if (target.needs !== null)
         {
-            throw new WgError(ErrorCode.USAGE, "用法：wguard pull <仓库名> [--from <指纹>] [--branch <分支>]");
+            return { exitCode: 0, lines: target.lines, needs: target.needs };
         }
+        if (target.repoName === null)
+        {
+            return { exitCode: 1, lines: [...target.lines, "已取消"] };
+        }
+        const repoName = target.repoName;
 
         /** @type {Record<string, unknown>} */
         const answers = global.answers ?? {};
@@ -63,6 +76,7 @@ export const pullCommand =
 
             const lines =
             [
+                ...target.lines,
                 report.updated
                     ? `已从 ${report.peerFingerprint} 拉取 ${repoName}：有更新`
                     : `已从 ${report.peerFingerprint} 检查 ${repoName}：已是最新`
@@ -73,9 +87,25 @@ export const pullCommand =
         {
             if (error instanceof WgError && error.code === ErrorCode.AMBIGUOUS_PEER)
             {
-                return ambiguousResult(repoName, error);
+                return ambiguousResult(repoName, error, target.lines);
+            }
+            if (target.lines.length !== 0 && error instanceof WgError)
+            {
+                // 托管/提示行也要让人看到，所以带在错误结果里一起返回
+                return {
+                    exitCode: 1,
+                    lines: target.lines,
+                    error: { code: error.code, message: error.message, extra: error.extra }
+                };
             }
             throw error;
+        }
+        finally
+        {
+            if (target.cleanup !== null)
+            {
+                await target.cleanup();
+            }
         }
     }
 };
@@ -85,9 +115,10 @@ export const pullCommand =
  *
  * @param {string} repoName 仓库名
  * @param {WgError} error 带 extra.candidates 的错误
+ * @param {string[]} [notes] 之前产生的提示行
  * @returns {import("../../types.js").CommandResult} 带 needs 的结果
  */
-function ambiguousResult(repoName, error)
+function ambiguousResult(repoName, error, notes = [])
 {
     const raw = /** @type {any} */ (error.extra.candidates);
     /** @type {import("../../types.js").SyncCandidate[]} */
@@ -95,7 +126,7 @@ function ambiguousResult(repoName, error)
 
     return {
         exitCode: 0,
-        lines: candidates.map((item) => `${item.alias}  ${item.fingerprint}  ${item.host}:${item.port}`),
+        lines: [...notes, ...candidates.map((item) => `${item.alias}  ${item.fingerprint}  ${item.host}:${item.port}`)],
         needs:
         {
             id: "peer",

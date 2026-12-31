@@ -17,8 +17,8 @@
 | `wguard host add <路径>` / `list` / `remove <仓库名>` | 托管工作区 | `--name <仓库名>`、`--description <说明>` |
 | `wguard serve` | 前台运行常驻服务 | `--ipv4/--no-ipv4`、`--ipv6/--no-ipv6`、`--allow-external` |
 | `wguard service <install\|uninstall\|status>` | 注册/注销系统后台服务（登录自启） | `--dry-run` |
-| `wguard pull <仓库名>` | 从别的设备拉取提交 | `--from <指纹>`、`--peer <host:port>`、`--branch <分支>` |
-| `wguard push <仓库名>` | 让对方从你这里拉 | `--to <指纹>`、`--peer <host:port>`、`--branch <分支>` |
+| `wguard pull [仓库名]` | 从别的设备拉取提交 | `--from <指纹>`、`--peer <host:port>`、`--branch <分支>` |
+| `wguard push [仓库名]` | 让对方从你这里拉 | `--to <指纹>`、`--peer <host:port>`、`--branch <分支>` |
 
 同机多实例（测试 / CI）用不同的 `--home` 和 `--port` 即可，互不影响。
 
